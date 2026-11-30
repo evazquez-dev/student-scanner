@@ -66,7 +66,15 @@
     render();
   }
   function setTab(tab){state.tab=tab;document.querySelectorAll('[data-tab]').forEach(b=>b.classList.toggle('active',b.dataset.tab===tab));render();}
+  let technologyPanel=null,technologyReadOnly=false; // EAGLENEST_TECHNOLOGY_QUEUE_V22
   function render(){if(!state.ready)return;
+    if(state.tab==='technology'){
+      if(technologyPanel){technologyPanel.refresh();return;}
+      $('dmPane').replaceChildren();const root=document.createElement('section');$('dmPane').append(root);
+      const bridge=(path,init={})=>api(path,init.method||'GET',init.body?JSON.parse(init.body):undefined);
+      technologyPanel=window.EAGLENEST_TECH_QUEUE.mount(root,{api:bridge,surface:'device_management',readOnly:technologyReadOnly,openStudent:showStudent,openDevice:deviceDetails,openTicket:ticketDetails});return;
+    }
+    if(technologyPanel){technologyPanel.destroy();technologyPanel=null;}
     if(state.tab==='queue')renderQueue();else if(state.tab==='inventory')renderInventory();else if(state.tab==='students')renderStudent();else if(state.tab==='stations')renderStations();else renderCarts();}
   function renderQueue(){
     const open=state.tickets.filter(t=>t.status!=='closed');
@@ -567,7 +575,7 @@
   }
   async function authenticate(){
     try{
-      const access=await api('/admin/access');
+      const access=await api('/admin/access');technologyReadOnly=access.view_as?.active===true;
       if(access.role!=='super_admin'||access.can?.super_admin!==true)throw new Error('Sys Admin access is required.');
       $('dmLogin').hidden=true;$('dmApp').hidden=false;state.ready=true;
       await load();const osis=new URLSearchParams(location.search).get('osis')||'';if(/^\d{9}$/.test(osis))await showStudent(osis);
