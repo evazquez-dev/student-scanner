@@ -379,6 +379,7 @@
       <div class="col">
         <div class="panel">
           <div id="status">Ready. Scan a card…</div>
+          <div id="officePurposeMenu" hidden style="margin:12px 0" aria-label="Office visit purpose"></div>
           <div id="result"></div>
 
           <hr style="border:none;border-top:1px solid #edf1f6; margin:12px -14px" />
@@ -2392,6 +2393,7 @@
     body.set('location', event.location || '');
     body.set('input_method', event.input_method || 'unknown');
     if (event.class_reason) body.set('class_reason', event.class_reason);
+    if (event.office_purpose) body.set('office_purpose', event.office_purpose);
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), 9000);
     try {
@@ -2733,6 +2735,7 @@
       updateRowToSuccess(row,{name:resolved.name,code,lockerNum:label,lockerColor:'',when});
       showSuccess(resolved.name,code,label,'',when);
       if(denied&&__SCAN_RESULT_FOREGROUND)setStatus(result.detail||'See office staff.');
+      if(action==='office_in'&&__SCAN_RESULT_FOREGROUND&&result.visit_purpose){const notice=document.createElement('div');notice.className='muted';notice.textContent=result.detail||((OFFICE_PURPOSE_LABELS_[result.visit_purpose]||'General visit')+' — checked in. Please see office staff.');resultEl.append(notice);}
     } else if (action === 'bathroom_in' || action === 'bathroom_out') {
       if (action === 'bathroom_in') beepGood(); else beepNeutralUp();
       updateRowToSuccess(row, { name:resolved.name, code, lockerNum:action === 'bathroom_in'?'IN':'OUT', lockerColor:'', when });
@@ -2938,7 +2941,7 @@
               const mode = item.mode || null;
               const vis  = (item.visible !== false);
       
-              __LOCATIONS_META[name] = { type, mode, visible: vis, label: String(item.label || name) };
+              __LOCATIONS_META[name] = { type, mode, visible: vis, label: String(item.label || name), office_profile:item.office_profile,office_purposes:Array.isArray(item.office_purposes)?item.office_purposes:[] };
               if (vis) visibleNames.push(name);
             }
           }
@@ -3209,7 +3212,9 @@
     const code = v.norm;
     const eventId = makeScanEventId();
     const loc = getLocation() || '';
+    const purpose = consumeOfficePurpose_(loc);
     const event = {
+      ...(purpose?{office_purpose:purpose}:{}),
       event_id: eventId,
       code,
       osis_hint: '',
@@ -3616,6 +3621,28 @@
   updateOnlinePill();
 
   function setModalOpen(v){ IS_MODAL_OPEN = !!v; }
+  // EAGLENEST_OFFICE_PROFILES_V2 — select before card read; journal retains selection.
+  const OFFICE_PURPOSE_LABELS_ = Object.freeze({general:'General office visit',phone:'Phone Pass',technology:'Technology assistance',early_dismissal:'Early dismissal'});
+  let officePurposeSelection_ = '', officePurposeLocation_ = '', officePurposeAt_ = 0, officePurposeTimer_ = null;
+  function officePurposeOptions_(loc){
+    const meta=getLocationMeta(loc);
+    return isOfficeLocation(loc)&&['main_office','custom'].includes(meta.office_profile)?Object.keys(OFFICE_PURPOSE_LABELS_).filter(k=>k==='general'||meta.office_purposes?.includes(k)):[];
+  }
+  function renderOfficePurposeMenu_(){
+    const root=document.getElementById('officePurposeMenu');if(!root)return;
+    const loc=getLocation()||'',options=officePurposeOptions_(loc);
+    if(officePurposeLocation_!==loc||!options.includes(officePurposeSelection_)||Date.now()-officePurposeAt_>30000){officePurposeSelection_='';officePurposeLocation_=loc;}
+    if(!options.length&&root.hidden)return;root.hidden=!options.length;root.replaceChildren();if(!options.length)return;
+    const title=document.createElement('strong');title.textContent='Choose your visit purpose, then scan your ID';root.append(title);
+    const hint=document.createElement('p');hint.className='muted';hint.textContent='Scan without choosing for a general visit. Scan again to leave. Staff will assist you; this does not complete a service request.';root.append(hint);
+    const buttons=document.createElement('div');buttons.style.cssText='display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px';
+    for(const key of options){const b=document.createElement('button');b.type='button';b.textContent=OFFICE_PURPOSE_LABELS_[key];b.style.cssText='min-height:48px;white-space:normal';b.setAttribute('aria-pressed',String((officePurposeSelection_||'general')===key));if((officePurposeSelection_||'general')===key){b.style.outline='3px solid #0b57d0';b.style.outlineOffset='-3px';}b.addEventListener('click',()=>{officePurposeSelection_=key;officePurposeLocation_=loc;officePurposeAt_=Date.now();clearTimeout(officePurposeTimer_);officePurposeTimer_=setTimeout(()=>{officePurposeSelection_='';renderOfficePurposeMenu_();},30000);renderOfficePurposeMenu_();manualInput.focus({preventScroll:true});});buttons.append(b);}root.append(buttons);
+  }
+  function consumeOfficePurpose_(loc){
+    const options=officePurposeOptions_(loc);
+    const purpose=options.length?(loc===officePurposeLocation_&&Date.now()-officePurposeAt_<=30000&&options.includes(officePurposeSelection_)?officePurposeSelection_:'general'):'';
+    officePurposeSelection_='';officePurposeAt_=0;clearTimeout(officePurposeTimer_);renderOfficePurposeMenu_();return purpose;
+  }
   function updateLocationPill(){
     const pill = document.getElementById('locationPill');
     const v = getLocation();
@@ -3633,6 +3660,7 @@
   
     applyThemeForLocation(v);
     updateHeaderForLocation();
+    renderOfficePurposeMenu_();
     const officePane=document.getElementById('scansPane');if(officePane){officePane.hidden=isOfficeLocation(v);officePane.style.display=isOfficeLocation(v)?'none':'';}
   }
 
