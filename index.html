@@ -379,7 +379,7 @@
       <div class="col">
         <div class="panel">
           <div id="status">Ready. Scan a card…</div>
-          <div id="officePurposeMenu" hidden style="margin:12px 0" aria-label="Office visit purpose"></div>
+          <dialog id="officePurposeMenu" aria-label="Office visit purpose" style="width:min(560px,90vw);max-height:90vh;overflow:auto;border:1px solid #cbd5e1;border-radius:18px;padding:24px;background:white;color:#173653;box-shadow:0 16px 50px #0005"></dialog>
           <div id="result"></div>
 
           <hr style="border:none;border-top:1px solid #edf1f6; margin:12px -14px" />
@@ -2742,7 +2742,8 @@
       showSuccess(resolved.name,code,label,'',when);
       if(denied&&__SCAN_RESULT_FOREGROUND)setStatus(result.detail||'See office staff.');
       if(action==='office_in'&&result.visit_purpose==='phone'&&__SCAN_RESULT_FOREGROUND){const notice=document.createElement('div');notice.className='muted';notice.textContent='Phone Pass arrival recorded. Wait for office staff to confirm pickup or return.';resultEl.append(notice);setStatus('Phone Pass arrival recorded. Wait for office staff.');} // EAGLENEST_MAIN_OFFICE_PHONE_V21
-      if(action==='office_in'&&__SCAN_RESULT_FOREGROUND&&result.visit_purpose){const notice=document.createElement('div');notice.className='muted';notice.textContent=result.detail||((OFFICE_PURPOSE_LABELS_[result.visit_purpose]||'General visit')+' — checked in. Please see office staff.');resultEl.append(notice);}
+      if(action==='office_in'&&__SCAN_RESULT_FOREGROUND&&result.office_purpose_prompt)openOfficePurposePopup_(event,result);
+      if(action==='office_in'&&__SCAN_RESULT_FOREGROUND&&result.visit_purpose&&!result.office_purpose_prompt){const notice=document.createElement('div');notice.className='muted';notice.textContent=result.detail||((OFFICE_PURPOSE_LABELS_[result.visit_purpose]||'General visit')+' — checked in. Please see office staff.');resultEl.append(notice);}
     } else if (action === 'bathroom_in' || action === 'bathroom_out') {
       if (action === 'bathroom_in') beepGood(); else beepNeutralUp();
       updateRowToSuccess(row, { name:resolved.name, code, lockerNum:action === 'bathroom_in'?'IN':'OUT', lockerColor:'', when });
@@ -3503,6 +3504,7 @@
   }
 
   window.addEventListener('keydown', (e) => {
+    if(document.getElementById('officePurposeMenu')?.open){if(isScannerEnter_(e)||/^[0-9]$/.test(String(e.key||''))||/^Numpad[0-9]$/.test(String(e.code||'')))e.preventDefault();return;}
     if (IS_MODAL_OPEN || isModalVisible()) return;
 
     if (e.isComposing || e.altKey || e.ctrlKey || e.metaKey) return;
@@ -3644,27 +3646,48 @@
   updateOnlinePill();
 
   function setModalOpen(v){ IS_MODAL_OPEN = !!v; }
-  // EAGLENEST_OFFICE_PROFILES_V2 — select before card read; journal retains selection.
+  // EAGLENEST_OFFICE_PROFILES_V2 — post-check-in purpose classification.
+  // EAGLENEST_OFFICE_PURPOSE_POPUP_V1
   const OFFICE_PURPOSE_LABELS_ = Object.freeze({general:'General office visit',phone:'Phone Pass',technology:'Technology assistance',early_dismissal:'Early dismissal'});
-  let officePurposeSelection_ = '', officePurposeLocation_ = '', officePurposeAt_ = 0, officePurposeTimer_ = null;
-  function officePurposeOptions_(loc){
-    const meta=getLocationMeta(loc);
-    return isOfficeLocation(loc)&&['main_office','custom'].includes(meta.office_profile)?Object.keys(OFFICE_PURPOSE_LABELS_).filter(k=>k==='general'||meta.office_purposes?.includes(k)):[];
+  let officePurposeActive_=null;
+  function closeOfficePurposePopup_(message){
+    const pending=officePurposeActive_;if(!pending)return;
+    officePurposeActive_=null;clearTimeout(pending.timer);pending.controller?.abort();
+    const root=document.getElementById('officePurposeMenu');if(root?.open)root.close();if(root)root.replaceChildren();
+    setModalOpen(false);clearManualInput();resetInputSession();keepFocus();if(message)setStatus(message);
   }
   function renderOfficePurposeMenu_(){
-    const root=document.getElementById('officePurposeMenu');if(!root)return;
-    const loc=getLocation()||'',options=officePurposeOptions_(loc);
-    if(officePurposeLocation_!==loc||!options.includes(officePurposeSelection_)||Date.now()-officePurposeAt_>30000){officePurposeSelection_='';officePurposeLocation_=loc;}
-    if(!options.length&&root.hidden)return;root.hidden=!options.length;root.replaceChildren();if(!options.length)return;
-    const title=document.createElement('strong');title.textContent='Choose your visit purpose, then scan your ID';root.append(title);
-    const hint=document.createElement('p');hint.className='muted';hint.textContent='Scan without choosing for a general visit. Scan again to leave. Staff will assist you; this does not complete a service request.';root.append(hint);
-    const buttons=document.createElement('div');buttons.style.cssText='display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px';
-    for(const key of options){const b=document.createElement('button');b.type='button';b.textContent=OFFICE_PURPOSE_LABELS_[key];b.style.cssText='min-height:48px;white-space:normal';b.setAttribute('aria-pressed',String((officePurposeSelection_||'general')===key));if((officePurposeSelection_||'general')===key){b.style.outline='3px solid #0b57d0';b.style.outlineOffset='-3px';}b.addEventListener('click',()=>{officePurposeSelection_=key;officePurposeLocation_=loc;officePurposeAt_=Date.now();clearTimeout(officePurposeTimer_);officePurposeTimer_=setTimeout(()=>{officePurposeSelection_='';renderOfficePurposeMenu_();},30000);renderOfficePurposeMenu_();manualInput.focus({preventScroll:true});});buttons.append(b);}root.append(buttons);
+    if(officePurposeActive_&&officePurposeActive_.event.location!==getLocation())closeOfficePurposePopup_('Location changed. See office staff about your visit.');
   }
-  function consumeOfficePurpose_(loc){
-    const options=officePurposeOptions_(loc);
-    const purpose=options.length?(loc===officePurposeLocation_&&Date.now()-officePurposeAt_<=30000&&options.includes(officePurposeSelection_)?officePurposeSelection_:'general'):'';
-    officePurposeSelection_='';officePurposeAt_=0;clearTimeout(officePurposeTimer_);renderOfficePurposeMenu_();return purpose;
+  function consumeOfficePurpose_(loc){return isOfficeLocation(loc)?'__PROMPT__':'';}
+  function openOfficePurposePopup_(event,result){
+    const receipt=result?.office_purpose_prompt;
+    if(result?.action!=='office_in'||!receipt?.token||!Array.isArray(receipt.options)||receipt.options.length<2||event.location!==getLocation()||IS_MODAL_OPEN||isModalVisible())return;
+    const root=document.getElementById('officePurposeMenu');if(!root||typeof root.showModal!=='function')return;
+    const pending={event,receipt,timer:null,controller:null,busy:false};
+    const options=receipt.options.filter(k=>Object.prototype.hasOwnProperty.call(OFFICE_PURPOSE_LABELS_,k));if(options.length<2)return;
+    root.replaceChildren();const h=document.createElement('h2');h.textContent='Checked IN — how can we help?';h.tabIndex=-1;root.append(h);
+    const hint=document.createElement('p');hint.textContent='Choose one purpose for this visit. Scan again when leaving.';root.append(hint);
+    const buttons=document.createElement('div');buttons.style.cssText='display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px';
+    const status=document.createElement('p');status.setAttribute('role','status');status.textContent='No selection? Your visit stays general.';
+    const choose=async purpose=>{
+      if(officePurposeActive_!==pending||pending.busy)return;pending.busy=true;clearTimeout(pending.timer);
+      for(const b of buttons.children)b.disabled=true;status.textContent='Saving visit purpose…';
+      const controller=new AbortController();pending.controller=controller;pending.timer=setTimeout(()=>controller.abort(),8000);
+      try{
+        const body=new URLSearchParams({action:'office_visit_purpose',location:event.location,device_id:event.device_id,event_id:event.event_id,token:receipt.token,purpose});
+        const response=await fetch(API_BASE,{method:'POST',body,signal:controller.signal});const j=await response.json();
+        if(!response.ok||!j?.ok||j.purpose!==purpose)throw new Error(j?.error||'purpose_not_confirmed');
+        if(officePurposeActive_!==pending)return;
+        const notice=document.createElement('div');notice.className='muted';notice.textContent=purpose==='phone'?'Phone Pass arrival recorded. Wait for office staff to confirm pickup or return.':`${OFFICE_PURPOSE_LABELS_[purpose]} recorded. Please see office staff.`;resultEl.append(notice);
+        closeOfficePurposePopup_(notice.textContent);
+      }catch{if(officePurposeActive_===pending)closeOfficePurposePopup_('Check-in saved. Purpose not confirmed — please tell office staff.');}
+    };
+    for(const purpose of options){const b=document.createElement('button');b.type='button';b.textContent=OFFICE_PURPOSE_LABELS_[purpose];b.style.cssText='min-height:76px;white-space:normal;font-size:1.1rem';b.addEventListener('click',()=>choose(purpose));buttons.append(b);}
+    root.append(buttons,status);root.oncancel=e=>{e.preventDefault();if(!pending.busy)closeOfficePurposePopup_('Checked in as general visit.');};
+    officePurposeActive_=pending;setModalOpen(true);clearManualInput();resetInputSession();
+    try{root.showModal();h.focus();}catch{closeOfficePurposePopup_('Checked in as general visit.');return;}
+    pending.timer=setTimeout(()=>closeOfficePurposePopup_('Checked in as general visit.'),25000);
   }
   function updateLocationPill(){
     const pill = document.getElementById('locationPill');
