@@ -10,6 +10,7 @@
   <script src="https://accounts.google.com/gsi/client" async defer></script>
 <link rel="icon" type="image/png" sizes="32x32" href="../icons/icon-32.png">
   <link rel="stylesheet" href="./nav.css">
+  <link rel="stylesheet" href="./operational_health_v3.css"> <!-- EAGLENEST_OPERATIONAL_HEALTH_V3 -->
   <script src="./shared_auth.js"></script>
 
   <script src="./brand.js" defer></script>
@@ -33,7 +34,7 @@
   <main id="appShell" class="appShell">
     <header>
       <h1 data-brand-title>Operational Health</h1>
-      <div class="sub">A smaller Fidelity view backed entirely by EagleNEST D1: kiosk health, room/period evidence, and meaningful exceptions. No live Fidelity Google Sheet reads.</div>
+      <div class="sub">Device readiness, attendance evidence, historical trends and actionable follow-ups.</div>
     </header>
 
     <section class="toolbar">
@@ -44,6 +45,9 @@
       <div id="statusText" class="statusLine">Loading…</div>
     </section>
 
+    <section id="ohV3" aria-label="Operational Health V3"></section>
+    <details id="ohLegacy" class="oh-legacy" open>
+      <summary>Original Fidelity details / diagnostics</summary>
     <section id="summaryCards" class="cards"></section>
 
     <section class="section">
@@ -72,9 +76,11 @@
       <div class="tableWrap"><table><thead><tr><th>When</th><th>Severity</th><th>Type</th><th>Device / Room</th><th>Period</th><th>Message</th></tr></thead><tbody id="exceptionBody"></tbody></table></div>
     </section>
 
+    </details>
     <div id="errorBox" class="error"></div>
   </main>
 </div>
 <script src="./fidelity.js" defer></script>
+<script src="./operational_health_v3.js" defer></script>
 </body>
 </html>

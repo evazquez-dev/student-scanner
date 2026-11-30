@@ -200,9 +200,12 @@ async function loadDashboard(date='') {
     renderTeacherHealth(data.teacher_health || []);
     renderDevices(data.devices || [], data);
     renderExceptions(data.exceptions || []);
+    // EAGLENEST_OPERATIONAL_HEALTH_V3
+    if (window.EagleOperationalHealthV3) await window.EagleOperationalHealthV3.render(data);
     statusText.textContent = `D1 • ${data.date || ''} • updated ${new Date(data.generated_at_iso || Date.now()).toLocaleTimeString([], {hour:'numeric',minute:'2-digit'})}`;
     return data;
   } catch (error) {
+    window.EagleOperationalHealthV3?.invalidate();
     setError(error?.message || String(error));
     statusText.textContent = 'Error';
     return null;
