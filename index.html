@@ -684,6 +684,10 @@
     }
   }
   
+  function isScannerEnter_(e) { // EAGLENEST_KEYPAD_ENTER_FIX_V1
+    return !!e && !e.isComposing && !e.altKey && !e.ctrlKey && !e.metaKey &&
+      (e.key === 'Enter' || e.code === 'Enter' || e.code === 'NumpadEnter' || e.keyCode === 13);
+  }
   function handleDebugKey(e) {
     const now = performance.now();
     const gap = DEBUG_LAST_TS ? (now - DEBUG_LAST_TS) : 0;
@@ -703,7 +707,7 @@
       tsPerf: now
     });
   
-    if (e.key === 'Enter') {
+    if (isScannerEnter_(e)) {
       // End of one RFID "scan" according to wedge
       const sample = {
         ts: Date.now(),
@@ -720,8 +724,10 @@
       DEBUG_BUFFER = '';
       DEBUG_EVENTS = [];
       if (manualInput) manualInput.value = '';
-    } else if (e.key.length === 1) {
-      DEBUG_BUFFER += e.key;
+    } else {
+      const digit = numpadDigitShim(e);
+      if (digit) DEBUG_BUFFER += digit;
+      else if (String(e.key || '').length === 1) DEBUG_BUFFER += e.key;
     }
   }
 
@@ -3498,6 +3504,8 @@
   window.addEventListener('keydown', (e) => {
     if (IS_MODAL_OPEN || isModalVisible()) return;
 
+    if (e.isComposing || e.altKey || e.ctrlKey || e.metaKey) return;
+    const enter = isScannerEnter_(e);
     const shimDigit = numpadDigitShim(e);
 
     if (!INPUT_SESSION.startedAt && ((e.key && e.key.length === 1) || shimDigit)) {
@@ -3511,30 +3519,38 @@
     // ===== RFID DEBUG MODE =====
     if (isDebugLocation(loc)) {
       // Always log the raw key
+      if (enter && e.repeat) { e.preventDefault(); return; }
       handleDebugKey(e);
   
       // Still clear the textbox on Enter in debug mode
-      if (e.key === 'Enter') {
+      if (enter) {
         e.preventDefault();
-        if (manualInput) manualInput.value = '';
+        clearManualInput();
+        resetInputSession();
       }
       return;
     }
   
     // ===== NORMAL MODE =====
+    // Some HID keypads expose keyCode=0 and never trigger native form submit.
+    // Consume Enter explicitly; the button still uses the shared submit helper.
+    if (enter) {
+      e.preventDefault();
+      if (!e.repeat) submitScannerInput_();
+      return;
+    }
     if (shimDigit) {
       e.preventDefault();
       appendManualDigit(shimDigit);
       return;
     }
 
-    // Just keep the input focused; Enter handling is via the form submit
+    // Keep the input focused for ordinary keyboard/RFID digits.
     keepFocus();
   }, true);
 
-  document.getElementById('manualForm').addEventListener('submit', (e) => {
-    e.preventDefault();
-    if (IS_MODAL_OPEN || isModalVisible()) return;
+  function submitScannerInput_() {
+    if (IS_MODAL_OPEN || isModalVisible() || isDebugLocation(getLocation())) return;
   
     const v = manualInput.value.trim();
     PENDING_INPUT_METHOD = classifyInputMethod_(v);
@@ -3551,7 +3567,13 @@
     clearManualInput();
   
     if (v) onScan(v);
+    else resetInputSession();
     keepFocus();
+  }
+
+  document.getElementById('manualForm').addEventListener('submit', (e) => {
+    e.preventDefault();
+    submitScannerInput_();
   });
 
   keepFocus(); setInterval(keepFocus, 1000);
