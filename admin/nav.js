@@ -563,6 +563,7 @@
         title: 'Operations',
         items: [
           { key:'hallway', label: MODULES.hallway || 'Hallway Monitor', href:'./hallway.html', description:'Live student locations' },
+          { key:'main_office', label:'Main Office Dashboard', href:'./main_office.html', description:'Main Office visits and Phone Pass arrivals' }, // EAGLENEST_MAIN_OFFICE_PHONE_V21
           { key:'offices', label:'My Offices', href:'./offices.html', description:'Office occupancy and student check-in/out' }, // EAGLENEST_OFFICES_PHASE1
           { key:'staff_pull', label: MODULES.staff_pull || 'Staff Pull', href:'./staff_pull.html', description:'Pull and release students' },
           { key:'phone_pass', label: MODULES.phone_pass || 'Phone Pass', href:'./phone_pass.html', description:'Phone checkout, pickup and return workflow' },
@@ -1002,11 +1003,13 @@
         await hydrateAfterSchoolAuditAccess(access);
         if (!access.can || typeof access.can !== 'object') access.can = {};
         access.can.offices = false;
+        access.can.main_office = false;
         if (!DEMO_MODE) {
           try {
             const r = await adminFetch('/admin/offices/catalog', {method:'GET'});
             const j = await r.json().catch(()=>null);
             access.can.offices = r.ok && j?.can_access === true;
+            access.can.main_office = r.ok && j?.can_main_office === true;
           } catch {}
         }
         mountNav(access);

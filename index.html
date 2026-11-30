@@ -2741,6 +2741,7 @@
       updateRowToSuccess(row,{name:resolved.name,code,lockerNum:label,lockerColor:'',when});
       showSuccess(resolved.name,code,label,'',when);
       if(denied&&__SCAN_RESULT_FOREGROUND)setStatus(result.detail||'See office staff.');
+      if(action==='office_in'&&result.visit_purpose==='phone'&&__SCAN_RESULT_FOREGROUND){const notice=document.createElement('div');notice.className='muted';notice.textContent='Phone Pass arrival recorded. Wait for office staff to confirm pickup or return.';resultEl.append(notice);setStatus('Phone Pass arrival recorded. Wait for office staff.');} // EAGLENEST_MAIN_OFFICE_PHONE_V21
       if(action==='office_in'&&__SCAN_RESULT_FOREGROUND&&result.visit_purpose){const notice=document.createElement('div');notice.className='muted';notice.textContent=result.detail||((OFFICE_PURPOSE_LABELS_[result.visit_purpose]||'General visit')+' — checked in. Please see office staff.');resultEl.append(notice);}
     } else if (action === 'bathroom_in' || action === 'bathroom_out') {
       if (action === 'bathroom_in') beepGood(); else beepNeutralUp();
