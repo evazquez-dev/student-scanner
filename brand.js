@@ -79,6 +79,7 @@
         ? { name: item, visible: true, type: '', mode: '' }
         : {
             name: String(item?.name || '').trim(),
+            label: String(item?.label || item?.name || '').trim(), // EAGLENEST_OFFICES_PHASE1_2
             visible: item?.visible !== false,
             type: String(item?.type || '').trim(),
             mode: String(item?.mode || '').trim()
@@ -212,7 +213,7 @@
     const current = currentLocation();
     const options = locations.map((rec) => {
       const meta = [rec.visible === false ? 'hidden' : '', rec.mode, rec.type].filter(Boolean).join(' • ');
-      return `<option value="${esc(rec.name)}"${rec.name === current ? ' selected' : ''}>${esc(rec.name)}${meta ? ` — ${esc(meta)}` : ''}</option>`;
+      return `<option value="${esc(rec.name)}"${rec.name === current ? ' selected' : ''}>${esc(rec.label || rec.name)}${meta ? ` — ${esc(meta)}` : ''}</option>`;
     }).join('');
     showModalHtml(`
       <h2>Change Tablet Location</h2>

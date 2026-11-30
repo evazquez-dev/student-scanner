@@ -314,7 +314,7 @@
       touch-action:manipulation;
     }
   </style>
-  <script src="./brand.js?v=20260912-cart-rfid-v1" defer></script>
+  <script src="./brand.js?v=20261130-office12" defer></script>
 </head>
 <body data-module="kiosk">
   <!-- ============ LOCATION MODAL ============ -->
@@ -1221,6 +1221,8 @@
   function isTrackedOutIn(loc) {
     return isSeniorOutIn() || isRecessOutIn(loc) || isGymOutIn(loc);
   }
+  function isOfficeLocation(loc) { return /^office:/i.test(String(loc || getLocation() || '')); } // EAGLENEST_OFFICES_PHASE1_2
+  function officeDisplayLocation(loc) { return getLocationMeta(loc)?.label || (isOfficeLocation(loc)?'Office scanner (refresh configuration)':loc); }
   function isBathroomLocation(loc) {
     const current = loc || getLocation();
     const meta = getLocationMeta(current);
@@ -1437,6 +1439,7 @@
     const meta = getLocationMeta(name);
     const metaType = String((meta && meta.type) || '').toLowerCase();
     const metaMode = String((meta && meta.mode) || '').toLowerCase();
+    if (isOfficeLocation(name)) return 'bathroom'; // reuse the simple scan theme
     if (metaType === 'varied' || metaMode === 'varied') return 'morning';
     if (meta && meta.type) return meta.type;
   
@@ -2146,7 +2149,7 @@
 
     if (table) table.classList.toggle('show-morning-dest', isDefaultMorningLocation(loc));
 
-    if (isTrackedOutIn(loc) || isBathroomLocation(loc)) col.textContent = 'In/Out';
+    if (isTrackedOutIn(loc) || isBathroomLocation(loc) || isOfficeLocation(loc)) col.textContent = 'In/Out';
     else if (isLunchLocation(loc)) col.textContent = 'Allowed?';
     else if (isClassKiosk(loc)) {
       // 🍽️ LUNCH POLISH: Caf during configured lunch UI periods should read
@@ -2723,6 +2726,13 @@
       if (allowed) beepGood(); else beepBad();
       updateRowToSuccess(row, { name:resolved.name, code, lockerNum:allowed?'ALLOWED':'NOT ALLOWED', lockerColor:detail, when });
       showSuccess(resolved.name, code, allowed?'ALLOWED':'NOT ALLOWED', detail, when);
+    } else if (['office_in','office_out','office_repeat_in','office_repeat_out','office_denied'].includes(action)) {
+      const denied=action==='office_denied', out=action==='office_out'||action==='office_repeat_out';
+      const label=denied?'NOT ALLOWED':out?'OUT':'IN';
+      if(denied)beepBad();else if(out)beepNeutralUp();else beepGood();
+      updateRowToSuccess(row,{name:resolved.name,code,lockerNum:label,lockerColor:'',when});
+      showSuccess(resolved.name,code,label,'',when);
+      if(denied&&__SCAN_RESULT_FOREGROUND)setStatus(result.detail||'See office staff.');
     } else if (action === 'bathroom_in' || action === 'bathroom_out') {
       if (action === 'bathroom_in') beepGood(); else beepNeutralUp();
       updateRowToSuccess(row, { name:resolved.name, code, lockerNum:action === 'bathroom_in'?'IN':'OUT', lockerColor:'', when });
@@ -2928,7 +2938,7 @@
               const mode = item.mode || null;
               const vis  = (item.visible !== false);
       
-              __LOCATIONS_META[name] = { type, mode, visible: vis };
+              __LOCATIONS_META[name] = { type, mode, visible: vis, label: String(item.label || name) };
               if (vis) visibleNames.push(name);
             }
           }
@@ -3306,7 +3316,7 @@
     if (!__SCAN_RESULT_FOREGROUND) return;
     const loc = getLocation();
 
-    if (isSeniorOutIn() || isRecessOutIn(loc) || isGymOutIn(loc) || isBathroomLocation(loc)) {
+    if (isSeniorOutIn() || isRecessOutIn(loc) || isGymOutIn(loc) || isBathroomLocation(loc) || isOfficeLocation(loc)) {
       const label = String(lockerNum||'').toUpperCase();
       const isOut = label === 'OUT';
       const isIn  = label === 'IN';
@@ -3611,7 +3621,7 @@
     const v = getLocation();
   
     pill.textContent = v
-      ? `Location: ${v}${IS_LOCATION_LOCKED ? ' (locked)' : ''}`
+      ? `Location: ${officeDisplayLocation(v)}${IS_LOCATION_LOCKED ? ' (locked)' : ''}`
       : 'Set location';
   
     pill.style.background = v ? '#e7f0fe' : '#fff3e0';
@@ -3623,6 +3633,7 @@
   
     applyThemeForLocation(v);
     updateHeaderForLocation();
+    const officePane=document.getElementById('scansPane');if(officePane){officePane.hidden=isOfficeLocation(v);officePane.style.display=isOfficeLocation(v)?'none':'';}
   }
 
   async function promptForLocation(force=false){
@@ -3648,7 +3659,7 @@
 
     try {
       const list = await apiGetLocations();
-      sel.innerHTML = `<option value="">Select a location…</option>` + list.map(v => `<option>${esc(v)}</option>`).join('');
+      sel.innerHTML = `<option value="">Select a location…</option>` + list.map(v => `<option value="${esc(v)}">${esc(officeDisplayLocation(v))}</option>`).join('');
       const saved = getLocation(); if (saved) sel.value = saved;
     } catch {
       sel.innerHTML = `<option value="">(Using defaults)</option>` + STATIC_LOCATIONS.map(v=>`<option>${esc(v)}</option>`).join('');

@@ -53,7 +53,8 @@ test('authoritative class scans do not re-read/rewrite ClassSession and post-sta
   assert.match(handler, /"class_first", "class_repeat", "class_back", "class_physical_checkin", "class_out", "class_cancelled", "class_superseded"/);
   // EAGLENEST_EARLY_DISMISSAL_FRONT_ENTRANCE_GUARD_V1: a preserved departure scan
   // must not project a phantom ClassSession location change.
-  assert.match(handler, /if \(!classSessionAlreadyAuthoritative && actionResult\?\.action !== "early_dismissal_scan_preserved"\)/);
+  // EAGLENEST_OFFICES_PHASE1_3: retain both protections, not a weaker substring match.
+  assert.match(handler, /if \(!classSessionAlreadyAuthoritative && actionResult\?\.action !== "early_dismissal_scan_preserved" && \(!isOfficeScanner \|\| actionResult\?\.state_applied === true\)\)/);
   assert.match(handler, /markClassSession: false/);
   assert.match(handler, /Promise\.all\(\[projectionTask, attendanceTask, logTask\]\)/);
 });
