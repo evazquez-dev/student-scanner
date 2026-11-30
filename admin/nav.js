@@ -563,6 +563,7 @@
         title: 'Operations',
         items: [
           { key:'hallway', label: MODULES.hallway || 'Hallway Monitor', href:'./hallway.html', description:'Live student locations' },
+          { key:'offices', label:'My Offices', href:'./offices.html', description:'Office occupancy and student check-in/out' }, // EAGLENEST_OFFICES_PHASE1
           { key:'staff_pull', label: MODULES.staff_pull || 'Staff Pull', href:'./staff_pull.html', description:'Pull and release students' },
           { key:'phone_pass', label: MODULES.phone_pass || 'Phone Pass', href:'./phone_pass.html', description:'Phone checkout, pickup and return workflow' },
           { key:'phone_free_pass', label: MODULES.phone_free_pass || 'Free Phone Pass', href:'./phone_free_pass.html', description:'Build today’s one-free-pickup student list' },
@@ -999,6 +1000,15 @@
         const esas = await refreshEsasTakeover();
         if (esas?.active === true && esas?.incident?.incident_id) return;
         await hydrateAfterSchoolAuditAccess(access);
+        if (!access.can || typeof access.can !== 'object') access.can = {};
+        access.can.offices = false;
+        if (!DEMO_MODE) {
+          try {
+            const r = await adminFetch('/admin/offices/catalog', {method:'GET'});
+            const j = await r.json().catch(()=>null);
+            access.can.offices = r.ok && j?.can_access === true;
+          } catch {}
+        }
         mountNav(access);
         void showPsPeriodMatchingNotice(access);
         await bootPhoneLive(access);

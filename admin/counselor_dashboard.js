@@ -316,6 +316,9 @@ async function boot(){
   $('viewerMeta').textContent=`${access.email||'Staff'} • ${availableTeams().map(t=>TEAM_CONFIG[t].label).join(' + ')}${adminReview?' • ADMIN REVIEW — READ ONLY':isReadOnly()?' • read-only preview':''}`;
   $('accessBtn').hidden=!canManage();
   $('adminReviewNotice').hidden=!adminReview;
+  // EAGLENEST_OFFICES_PHASE1_1
+  const officePanel = window.EAGLENEST_OFFICE_PANEL?.mount($('counselorOfficePanel'), {api, openStudent, readOnly:isReadOnly(), surface:'counselor_dashboard'});
+  $('refreshBtn').addEventListener('click',()=>officePanel?.refresh());
   if(adminReview){
     $('scopeLabel').hidden=true; // Team activity only: Admin reviewers don't own counselor notes.
     $('scopeSelect').value='team';
