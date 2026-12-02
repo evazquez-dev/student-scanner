@@ -53,7 +53,7 @@ test('quarter changes update daily and meeting attendance together, Y1 is YTD',(
 
 test('browser loads new frontend assets and history caption is term-aware',()=>{
  assert.match(html,/grades\.js\?v=20261116-modal-term-v1/);
- assert.match(html,/grades_attendance\.js\?v=20261116-modal-term-v1/);
+ assert.match(html,/grades_attendance\.js\?v=20261202-course-attendance-v1/);
  assert.match(html,/grades\.css\?v=20261116-modal-term-v1/);
  assert.match(html,/id="studentHistoryHelp"/);
 });

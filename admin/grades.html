@@ -248,6 +248,7 @@
       <button class="dataTab active" data-student-tab-button="grades" type="button" role="tab" aria-selected="true">Grades</button>
       <button class="dataTab" data-student-tab-button="daily" type="button" role="tab" aria-selected="false">Daily Attendance</button>
       <button class="dataTab" data-student-tab-button="meeting" type="button" role="tab" aria-selected="false">Meeting Attendance</button>
+      <button class="dataTab" data-student-tab-button="course" type="button" role="tab" aria-selected="false">Class Attendance</button>
     </div>
     <div id="studentAttendanceWindow" class="muted small studentAttendanceWindow"></div>
     <div id="studentGradesPane">
@@ -265,9 +266,10 @@
       <div id="studentMeetingSummary"></div>
       <div id="studentMeetingRows"><div class="empty">Loading meeting attendance…</div></div>
     </section>
+    <section id="studentCoursePane" hidden></section>
   </dialog>
 
   <script src="./grades.js?v=20261116-modal-term-v1"></script>
-  <script src="./grades_attendance.js?v=20261116-modal-term-v1"></script>
+  <script src="./grades_attendance.js?v=20261202-course-attendance-v1"></script>
 </body>
 </html>
