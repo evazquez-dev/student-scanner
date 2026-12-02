@@ -50,6 +50,8 @@
 
 
       /* NEW theme color for with_staff */
+      --office: #f472b6;
+      --office-soft: rgba(244,114,182,0.15);
       --staff: #14b8a6;
       --staff-soft: rgba(20,184,166,0.15);
     }
@@ -243,6 +245,10 @@
       border-color: rgba(139,92,246,0.65);
     }
 
+    .summary-item--office {
+      background-color: var(--office-soft);
+      border-color: rgba(244,114,182,0.65);
+    }
     .summary-item--staff {
       background-color: var(--staff-soft);
       border-color: rgba(20,184,166,0.65);
@@ -397,6 +403,10 @@
       color: var(--lunch);
     }
 
+    .zone-chip--office {
+      border-color: var(--office);
+      color: var(--office);
+    }
     .zone-chip--staff {
       border-color: var(--staff);
       color: var(--staff);
@@ -603,7 +613,7 @@
               z-index:9999;
               display:none;"></pre>
   
-  <script type="module" src="./hallway.js?v=20260601-bathroom-clear"></script>
+  <script type="module" src="./hallway.js?v=20261202-office-location-v1"></script>
 
 </body>
 </html>

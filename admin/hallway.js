@@ -94,7 +94,7 @@ const locContainer= document.getElementById('locContainer');
 const summarySubtitle = document.getElementById('summarySubtitle');
 const listSubtitle    = document.getElementById('listSubtitle');
 
-const DEFAULT_ACTIVE_ZONES = new Set(['hallway', 'bathroom']); // initial behavior = what you have now
+const DEFAULT_ACTIVE_ZONES = new Set(['hallway', 'bathroom', 'office']); // EAGLENEST_OFFICE_LOCATION_DISPLAY_V1
 let activeZones = new Set(DEFAULT_ACTIVE_ZONES);
 let lastSnapshot = null;
 let userToggledZones = false;
@@ -353,6 +353,8 @@ function zoneToChipClass(zone) {
       return 'zone-chip--class';
     case 'lunch':
       return 'zone-chip--lunch';
+    case 'office':
+      return 'zone-chip--office';
     case 'with_staff':
       return 'zone-chip--staff';
     case 'off_campus':
@@ -391,6 +393,7 @@ function renderSummary(data) {
       : [{ key: 'class',        label: 'In Class',     className: 'summary-item--class' }]),
 
     { key: 'lunch',      label: 'At Lunch',     className: 'summary-item--lunch' },
+    { key: 'office',     label: 'In Office',    className: 'summary-item--office' },
     { key: 'with_staff', label: 'With Staff',   className: 'summary-item--staff' },
     { key: 'off_campus', label: 'Off Campus',   className: 'summary-item--offcampus' }
   ];
@@ -461,7 +464,7 @@ function renderLocations(data) {
       if (osis && seenOsis.has(osis)) continue;
       if (osis) seenOsis.add(osis);
 
-      const floor = selection.groupWithStaff ? 'With Staff' : inferFloor(locLabel, s.loc);
+      const floor = selection.groupWithStaff ? 'With Staff' : s.zone === 'office' ? 'Offices' : inferFloor(locLabel, s.loc);
       if (!rowsByFloor.has(floor)) rowsByFloor.set(floor, []);
       rowsByFloor.get(floor).push({
         ...s,
