@@ -2734,6 +2734,11 @@
       if (allowed) beepGood(); else beepBad();
       updateRowToSuccess(row, { name:resolved.name, code, lockerNum:allowed?'ALLOWED':'NOT ALLOWED', lockerColor:detail, when });
       showSuccess(resolved.name, code, allowed?'ALLOWED':'NOT ALLOWED', detail, when);
+    } else if (action==='office_return_review') {
+      beepGood();
+      updateRowToSuccess(row,{name:resolved.name,code,lockerNum:'SEE STAFF',lockerColor:'',when});
+      showSuccess(resolved.name,code,'SEE STAFF','',when);
+      if(__SCAN_RESULT_FOREGROUND){setStatus('Arrival recorded. Please see Main Office staff.');if(result.office_purpose_prompt)openOfficePurposePopup_(event,result);}
     } else if (['office_in','office_out','office_repeat_in','office_repeat_out','office_denied'].includes(action)) {
       const denied=action==='office_denied', out=action==='office_out'||action==='office_repeat_out';
       const label=denied?'NOT ALLOWED':out?'OUT':'IN';
@@ -3662,14 +3667,15 @@
   function consumeOfficePurpose_(loc){return isOfficeLocation(loc)?'__PROMPT__':'';}
   function openOfficePurposePopup_(event,result){
     const receipt=result?.office_purpose_prompt;
-    if(result?.action!=='office_in'||!receipt?.token||!Array.isArray(receipt.options)||receipt.options.length<2||event.location!==getLocation()||IS_MODAL_OPEN||isModalVisible())return;
+    if(!['office_in','office_return_review'].includes(result?.action)||!receipt?.token||!Array.isArray(receipt.options)||receipt.options.length<1||event.location!==getLocation()||IS_MODAL_OPEN||isModalVisible())return;
     const root=document.getElementById('officePurposeMenu');if(!root||typeof root.showModal!=='function')return;
     const pending={event,receipt,timer:null,controller:null,busy:false};
-    const options=receipt.options.filter(k=>Object.prototype.hasOwnProperty.call(OFFICE_PURPOSE_LABELS_,k));if(options.length<2)return;
-    root.replaceChildren();const h=document.createElement('h2');h.textContent='Checked IN — how can we help?';h.tabIndex=-1;root.append(h);
-    const hint=document.createElement('p');hint.textContent='Choose one purpose for this visit. Scan again when leaving.';root.append(hint);
+    const options=receipt.options.filter(k=>Object.prototype.hasOwnProperty.call(OFFICE_PURPOSE_LABELS_,k));if(!options.length)return;
+    root.replaceChildren();const h=document.createElement('h2');h.textContent=receipt.return_review?'Welcome — how can we help?':'Checked IN — how can we help?';h.tabIndex=-1;root.append(h);
+    const hint=document.createElement('p');hint.textContent=receipt.return_review?'Choose a purpose, then please see Main Office staff.':'Choose one purpose for this visit. You do not need to scan out if you scan at your next location.'; // EAGLENEST_OFFICE_DEPARTURE_V24
+    root.append(hint);
     const buttons=document.createElement('div');buttons.style.cssText='display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px';
-    const status=document.createElement('p');status.setAttribute('role','status');status.textContent='No selection? Your visit stays general.';
+    const status=document.createElement('p');status.setAttribute('role','status');status.textContent=receipt.return_review?'Please see Main Office staff after choosing.':'No selection? Your visit stays general.';
     const choose=async purpose=>{
       if(officePurposeActive_!==pending||pending.busy)return;pending.busy=true;clearTimeout(pending.timer);
       for(const b of buttons.children)b.disabled=true;status.textContent='Saving visit purpose…';
@@ -3679,15 +3685,15 @@
         const response=await fetch(API_BASE,{method:'POST',body,signal:controller.signal});const j=await response.json();
         if(!response.ok||!j?.ok||j.purpose!==purpose)throw new Error(j?.error||'purpose_not_confirmed');
         if(officePurposeActive_!==pending)return;
-        const notice=document.createElement('div');notice.className='muted';notice.textContent=purpose==='phone'?'Phone Pass arrival recorded. Wait for office staff to confirm pickup or return.':`${OFFICE_PURPOSE_LABELS_[purpose]} recorded. Please see office staff.`;resultEl.append(notice);
+        const notice=document.createElement('div');notice.className='muted';notice.textContent=j.return_review?'Arrival purpose recorded. Please see Main Office staff.':purpose==='phone'?'Phone Pass arrival recorded. Wait for office staff to confirm pickup or return.':`${OFFICE_PURPOSE_LABELS_[purpose]} recorded. Please see office staff.`;resultEl.append(notice);
         closeOfficePurposePopup_(notice.textContent);
-      }catch{if(officePurposeActive_===pending)closeOfficePurposePopup_('Check-in saved. Purpose not confirmed — please tell office staff.');}
+      }catch{if(officePurposeActive_===pending)closeOfficePurposePopup_(receipt.return_review?'Arrival recorded. Please tell Main Office staff your purpose.':'Check-in saved. Purpose not confirmed — please tell office staff.');}
     };
     for(const purpose of options){const b=document.createElement('button');b.type='button';b.textContent=OFFICE_PURPOSE_LABELS_[purpose];b.style.cssText='min-height:76px;white-space:normal;font-size:1.1rem';b.addEventListener('click',()=>choose(purpose));buttons.append(b);}
-    root.append(buttons,status);root.oncancel=e=>{e.preventDefault();if(!pending.busy)closeOfficePurposePopup_('Checked in as general visit.');};
+    root.append(buttons,status);root.oncancel=e=>{e.preventDefault();if(!pending.busy)closeOfficePurposePopup_(receipt.return_review?'Arrival recorded. Please see Main Office staff.':'Checked in as general visit.');};
     officePurposeActive_=pending;setModalOpen(true);clearManualInput();resetInputSession();
-    try{root.showModal();h.focus();}catch{closeOfficePurposePopup_('Checked in as general visit.');return;}
-    pending.timer=setTimeout(()=>closeOfficePurposePopup_('Checked in as general visit.'),25000);
+    try{root.showModal();h.focus();}catch{closeOfficePurposePopup_(receipt.return_review?'Arrival recorded. Please see Main Office staff.':'Checked in as general visit.');return;}
+    pending.timer=setTimeout(()=>closeOfficePurposePopup_(receipt.return_review?'Arrival recorded. Please see Main Office staff.':'Checked in as general visit.'),25000);
   }
   function updateLocationPill(){
     const pill = document.getElementById('locationPill');

@@ -1,3 +1,4 @@
+// EAGLENEST_UNIFIED_ADVISORY_TEST_FIX_V1
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
@@ -29,7 +30,9 @@ test('role scopes use staff profile, advisor ownership, and academic department 
   assert.match(service, /is_district_chair/);
   assert.match(service, /profile\?\.grade_team/);
   assert.match(service, /profile\?\.department/);
-  assert.match(service, /StudentToAdvisorLink/);
+  assert.doesNotMatch(service, /StudentToAdvisorLink/);
+  assert.match(service, /advisoryStudentOwners/);
+  assert.match(service, /owner_emails/);
   assert.match(service, /teachers_by_email/);
 });
 

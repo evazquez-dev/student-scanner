@@ -1,3 +1,4 @@
+// EAGLENEST_UNIFIED_ADVISORY_TEST_FIX_V1
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const path = require('node:path');
@@ -44,10 +45,10 @@ const academic = {
 };
 
 const classesDoc = {
-  advisor_links: [
-    { teacher_name:'Advisor Nine', teacher_email:'advisor@school.org', room:'201' },
-    { teacher_name:'Teacher One', teacher_email:'teacher@school.org', room:'202' }
-  ],
+  advisor_roster: { ownership_version:1, sections:{
+    'ADV.9A': { assoc_section:'ADV.9A', teacher_name:'Teacher One', teacher_email:'teacher@school.org', grade:'9', room:'202', students:['1001'] },
+    'ADV.9B': { assoc_section:'ADV.9B', teacher_name:'Advisor Nine', teacher_email:'advisor@school.org', grade:'9', room:'201', students:['1002','1004'] }
+  } },
   courses: {
     '1001': { ADV:'Teacher One' },
     '1002': { ADV:'Advisor Nine' },
@@ -128,4 +129,27 @@ test('teacher with no assignment in selected course does not receive the persona
   });
   const campaigns = dashboard.buildDashboardCampaigns([campaign], [], context, '2026-09-10');
   assert.deepEqual(campaigns, []);
+});
+
+// Shared advisory responsibilities stay student-scoped and deduplicated.
+test('a co-owner can fulfill an advisory campaign for both owners but an unrelated teacher cannot', async () => {
+  const { required, dashboard } = await modules();
+  const doc = JSON.parse(JSON.stringify(classesDoc));
+  doc.advisor_roster.sections['ADV.9A'].owners = [
+    {email:'teacher@school.org',name:'Teacher One'},
+    {email:'other@school.org',name:'Other Teacher'}
+  ];
+  const campaign = {campaign_id:'adv-calls',name:'Advisory Calls',category:'Academic',start_date:'2026-09-01',due_date:'2026-09-20',grades:['9'],course_keys:['advisory:9'],active:true,legacy_phrases:[]};
+  const responsibility = required.buildRequiredCampaignResponsibility(campaign,{academicRoster:academic,classesDoc:doc,rosterStudents:roster});
+  assert.deepEqual(responsibility.by_student['1001'].staff.map(x=>x.email).sort(),['other@school.org','teacher@school.org']);
+  assert.deepEqual(responsibility.by_teacher['other@school.org'].student_numbers,['1001']);
+  const row = {communication_id:'shared',student_number:'1001',contact_at_iso:'2026-09-05T15:00:00Z',category:'Academic',outcome:'Spoke/Connected',actor_email:'other@school.org'};
+  for (const email of ['teacher@school.org','other@school.org']) {
+    const context = dashboard.buildCommunicationScopeContext({access:{email,role:'editor',staff_profile:{}},requestedScope:'my',rosterStudents:roster,academicRoster:academic,classesDoc:doc,campaigns:[campaign]});
+    const [result] = dashboard.buildDashboardCampaigns([campaign],[row],context,'2026-09-10');
+    assert.equal(result.counts.expected,1);
+    assert.equal(result.counts.complete,1);
+    const [unrelated] = dashboard.buildDashboardCampaigns([campaign],[{...row,actor_email:'advisor@school.org'}],context,'2026-09-10');
+    assert.equal(unrelated.counts.complete,0);
+  }
 });

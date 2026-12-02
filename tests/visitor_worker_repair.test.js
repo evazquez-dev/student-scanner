@@ -1,6 +1,8 @@
+// EAGLENEST_UNIFIED_ADVISORY_TEST_FIX_V1
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
+const { pathToFileURL } = require('node:url');
 
 const workerPath = path.resolve(__dirname, '../../cf-redcake/red-cake-77d5/src/worker.js');
 const workerSource = fs.readFileSync(workerPath, 'utf8');
@@ -8,6 +10,7 @@ const wrangler = JSON.parse(fs.readFileSync(path.resolve(__dirname, '../../cf-re
 
 async function loadWorker() {
   const src = workerSource
+    .replace("'./services/advisory-ownership.js'", JSON.stringify(pathToFileURL(path.join(path.dirname(workerPath),'services/advisory-ownership.js')).href))
     .replace('export {\n', 'export {\n  allowedCorsOrigin_,\n  badAdminMutationOrigin_,\n  handleVisitorAdminRoute_,\n  handleVisitorKioskRoute_,\n  newVisitorPhotoId_,\n  parseReturningPassScan_,\n  readVisitorPhotoUpload_,\n  returningPhotoCurrent_,\n  sanitizeVisitorPatch_,\n  sanitizeVisitorVerification_,\n  visitorGasProfilePayload_,\n  visitorGasVisitPayload_,\n  visitorNycMonth_,\n  visitorPhotoKey_,\n');
   return import(`data:text/javascript;base64,${Buffer.from(src).toString('base64')}`);
 }

@@ -129,7 +129,7 @@ function populateStaffSelects(){
   for(const id of ['staffFilter','scheduleStaffFilter','previewStaff']){
     const sel=$(id);const previous=sel.value;sel.replaceChildren();
     if((id==='scheduleStaffFilter'||id==='previewStaff')&&(canViewAllLanes()||(id==='scheduleStaffFilter'&&bundle?.viewer?.coverage_lanes?.length)))sel.appendChild(new Option(id==='scheduleStaffFilter'?'All my / covered lanes':'First available staff',''));
-    const delegateEmails=new Set((bundle?.viewer?.coverage_lanes||[]).map(c=>c.advisor_email));
+    const delegateEmails=new Set([...(bundle?.viewer?.coverage_lanes||[]).map(c=>c.advisor_email),...(bundle?.viewer?.shared_advisor_lanes||[])]);
     for(const s of rows){if(!canViewAllLanes()&&s.staff_email!==own&&!delegateEmails.has(s.staff_email))continue;sel.appendChild(new Option(`${s.staff_name||s.staff_email}${s.location?` — ${s.location}`:''}`,s.staff_email));}
     if(previous&&[...sel.options].some((o)=>o.value===previous))sel.value=previous;else if(id==='scheduleStaffFilter'&&bundle?.viewer?.coverage_lanes?.length)sel.value='';else if(!canViewAllLanes()&&[...sel.options].some((o)=>o.value===own))sel.value=own;else if(id==='staffFilter'&&sel.options.length)sel.selectedIndex=0; // EAGLENEST_CONFERENCE_OFFICE_BOOKING_DESK_V1
   }
@@ -145,7 +145,7 @@ function renderSlots(){
 }
 function updateBookButton(){const slot=(bundle?.slots||[]).find(s=>s.slot_id===selectedSlotId);
   const required=(bundle?.requirement?.students||[]).find(r=>r.student_number===selectedStudent?.osis);
-  const scopedOk=!isGtlBookingDesk()||(required&&slot&&required.advisor_email===slot.staff_email);
+  const scopedOk=!isGtlBookingDesk()||(required&&slot&&(required.advisor_owners||[{email:required.advisor_email}]).some(o=>o.email===slot.staff_email));
   $('bookBtn').disabled=!(selectedStudent&&selectedSlotId&&bundle?.event&&scopedOk);}
 
 function contactFromSelect(){const idx=Number($('contactSelect').value);return Number.isInteger(idx)&&idx>=0?selectedContacts[idx]||null:null;}

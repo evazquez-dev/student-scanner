@@ -278,7 +278,7 @@
     let rows=Array.isArray(req?.students)?req.students.slice():[];
     const advisor=reqCanViewAll()?String(document.getElementById('requirementAdvisorFilter')?.value||''):''; // EAGLENEST_CONFERENCE_OFFICE_BOOKING_DESK_V1
     const status=String(document.getElementById('requirementStatusFilter')?.value||'');
-    if(advisor)rows=rows.filter((row)=>row.advisor_email===advisor);
+    if(advisor)rows=rows.filter(row=>(row.advisor_owners||[{email:row.advisor_email}]).some(o=>o.email===advisor));
     if(status)rows=rows.filter((row)=>row.status===status);
     return rows;
   }
@@ -312,7 +312,7 @@
         :'<span class="muted">No conference outreach logged</span>';
       return `<tr data-required-student="${reqEsc(row.student_number)}">
         <td><strong>${reqEsc(row.student_name||row.student_number)}</strong><div class="muted small">OSIS ${reqEsc(row.student_number)}${row.grade?` • Grade ${reqEsc(row.grade)}`:''}</div></td>
-        <td>${reqEsc(row.advisor_name||row.advisor_email)}<div class="muted small">${reqEsc(row.assoc_section||'')}</div></td>
+        <td>${reqEsc((row.advisor_owners||[]).map(o=>o.name||o.email).join(" / ")||row.advisor_name||row.advisor_email)}<div class="muted small">${reqEsc(row.assoc_section||'')}</div></td>
         <td>${outreach}</td>
         <td><span class="reqStatus ${reqEsc(row.status)}">${reqEsc(reqStatusLabel(row.status))}</span><div class="muted small" style="margin-top:5px">${reqEsc(bookingDescription(row))}</div></td>
         <td><div class="reqRowActions"><button type="button" data-req-action="contact" data-osis="${reqEsc(row.student_number)}">${row.status==='booked'?'Log outreach':'Contact / Book'}</button><button type="button" data-req-action="contacts" data-osis="${reqEsc(row.student_number)}">Student Contacts</button></div></td>
@@ -366,8 +366,8 @@
     select.replaceChildren(new Option('Log communication only — do not book yet',''));
     const own=String(access?.email||'').toLowerCase();
     let slots=(bundle?.slots||[]).filter((slot)=>slot.status==='open');
-    if(!reqCanViewAll())slots=slots.filter((slot)=>slot.staff_email===own); // EAGLENEST_CONFERENCE_OFFICE_BOOKING_DESK_V1
-    if(isGtlBookingDesk())slots=slots.filter(slot=>slot.staff_email===row.advisor_email);
+    if(!reqCanViewAll())slots=slots.filter(slot=>(row.advisor_owners||[{email:row.advisor_email}]).some(o=>o.email===slot.staff_email)); // EAGLENEST_CONFERENCE_OFFICE_BOOKING_DESK_V1
+    if(isGtlBookingDesk())slots=slots.filter(slot=>(row.advisor_owners||[{email:row.advisor_email}]).some(o=>o.email===slot.staff_email));
     slots.sort((a,b)=>String(a.start_iso).localeCompare(String(b.start_iso))||String(a.staff_email).localeCompare(String(b.staff_email)));
     for(const slot of slots){
       select.appendChild(new Option(`${fmtTime(slot.start_iso)} – ${fmtTime(slot.end_iso)} • ${staffLabel(slot.staff_email)}${staffLocation(slot.staff_email)?` • ${staffLocation(slot.staff_email)}`:''}`,slot.slot_id));
@@ -392,7 +392,7 @@
     document.getElementById('reqAlternateFields').hidden=true;
     document.getElementById('reqSlot').disabled=false;
     document.getElementById('reqAlternateAt').value=reqLocalDateTimeValue();
-    document.getElementById('reqAlternateHost').value=row.advisor_email || access?.email || '';
+    document.getElementById('reqAlternateHost').value=(row.advisor_owners||[]).some(o=>o.email===access?.email)?access.email:(row.advisor_email || access?.email || '');
     ensureConferenceReqPicker()?.load(row.student_number, (document.getElementById('reqContactAt')?.value || '').slice(0,10), {autoFaSCEventId: String(bundle?.event?.event_id || '')}); // EAGLENEST_FASC_REQUIRED_AUTO_SELECT_V1
     conferenceReqPicker?.setOutcome(document.getElementById('reqOutcome')?.value || '');
     modal.hidden=false;

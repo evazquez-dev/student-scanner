@@ -146,7 +146,7 @@
       <div class="listTop">
         <div>
           <div class="listTitle">${esc(event.title || 'Family & Student Conference')}</div>
-          <div class="listMeta">${esc(fmtDate(event.event_date))}${advisor.advisor_name || advisor.advisor_email ? ` • Advisor: ${esc(advisor.advisor_name || advisor.advisor_email)}` : ''}${advisor.assoc_section ? ` • ${esc(advisor.assoc_section)}` : ''}</div>
+          <div class="listMeta">${esc(fmtDate(event.event_date))}${advisor.advisor_name || advisor.advisor_email ? ` • Advisors: ${esc((advisor.advisor_owners||[]).map(o=>o.name||o.email).join(' / ')||advisor.advisor_name || advisor.advisor_email)}` : ''}${advisor.assoc_section ? ` • ${esc(advisor.assoc_section)}` : ''}</div>
         </div>
         <span class="pill ${row.status === 'booked' || row.status === 'completed' ? 'good' : row.status === 'needs_rescheduling' || row.status === 'no_show' ? 'warn' : 'info'}">${esc(statusLabel(row.status))}</span>
       </div>

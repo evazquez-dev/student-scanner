@@ -1,3 +1,4 @@
+// EAGLENEST_UNIFIED_ADVISORY_TEST_FIX_V1
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const path = require('node:path');
@@ -28,10 +29,10 @@ const academic = {
 };
 
 const classesDoc = {
-  advisor_links: [
-    { teacher_name:'Teacher One', teacher_email:'teacher@school.org', room:'201' },
-    { teacher_name:'GTL Nine', teacher_email:'gtl@school.org', room:'202' }
-  ],
+  advisor_roster: { ownership_version:1, sections:{
+    'ADV.9A': { assoc_section:'ADV.9A', teacher_name:'Teacher One', teacher_email:'teacher@school.org', grade:'9', room:'201', students:['1001'] },
+    'ADV.9B': { assoc_section:'ADV.9B', teacher_name:'GTL Nine', teacher_email:'gtl@school.org', grade:'9', room:'202', students:['1002'] }
+  } },
   courses: {
     '1001': { ADV:'Teacher One' },
     '1002': { ADV:'GTL Nine' },
@@ -40,7 +41,7 @@ const classesDoc = {
   }
 };
 
-test('teacher personal campaign scope prefers StudentToAdvisorLink over broad course enrollment', async () => {
+test('teacher personal campaign scope prefers official advisory membership over broad course enrollment', async () => {
   const svc = await loadService();
   const context = svc.buildCommunicationScopeContext({
     access:{ email:'teacher@school.org', role:'editor', staff_profile:{ name:'Teacher One' } },
@@ -110,4 +111,17 @@ test('dashboard activity and follow-up queue honor personal actor/owner scope', 
   assert.equal(dashboard.summary.followups_overdue, 1);
   assert.equal(dashboard.recent[0].communication_id, '1');
   assert.equal(dashboard.followups[0].communication_id, '1');
+});
+
+test('shared advisory activity does not expose a co-owner’s unrelated students', async () => {
+  const svc = await loadService();
+  const doc = JSON.parse(JSON.stringify(classesDoc));
+  doc.advisor_roster.sections['ADV.9A'].owners = [{email:'gtl@school.org',name:'GTL Nine'}];
+  const context = svc.buildCommunicationScopeContext({access:{email:'teacher@school.org',role:'editor',staff_profile:{}},requestedScope:'my',rosterStudents:roster,academicRoster:academic,classesDoc:doc});
+  assert.deepEqual(context.student_numbers,['1001']);
+  assert.deepEqual(context.activity_actor_emails.sort(),['gtl@school.org','teacher@school.org']);
+  const common = {contact_at_iso:'2026-09-08T15:00:00Z',actor_email:'gtl@school.org',category:'General',outcome:'Spoke/Connected'};
+  const dashboard = svc.buildCommunicationsDashboard({rows:[{...common,communication_id:'shared',student_number:'1001'},{...common,communication_id:'unrelated',student_number:'1002'}],campaigns:[],context,today:'2026-09-08',nowIso:'2026-09-08T18:00:00Z'});
+  assert.equal(dashboard.summary.communications_today,1);
+  assert.deepEqual(dashboard.recent.map(x=>x.communication_id),['shared']);
 });

@@ -1,3 +1,4 @@
+// EAGLENEST_UNIFIED_ADVISORY_TEST_FIX_V1
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
@@ -6,14 +7,16 @@ const path = require('node:path');
 const root = path.resolve(__dirname, '..', '..');
 const read = (p) => fs.readFileSync(path.join(root, p), 'utf8');
 
-test('student scanner GAS reads and pushes StudentToAdvisorLink', () => {
+test('student scanner GAS uses the official advisory roster and teacher assignment compiler, not the retired tab', () => {
   const gas = read('Google Apps Script/clasp-projects/student-scanner-gas/Code.js');
-  assert.match(gas, /SHEET_ADVISOR_LINKS:\s*'StudentToAdvisorLink'/);
-  assert.match(gas, /function readStudentToAdvisorLinks_\(/);
-  assert.match(gas, /Teacher Name/);
-  assert.match(gas, /Teacher Email/);
-  assert.match(gas, /advisor_links:\s*advisorLinks\.links/);
-  assert.match(gas, /advisor_links_meta/);
+  const compiler = read('Google Apps Script/clasp-projects/student-scanner-gas/UnifiedAdvisory.js');
+  assert.doesNotMatch(gas, /StudentToAdvisorLink|readStudentToAdvisorLinks_/);
+  assert.match(gas, /readStableAdvisoryRoster_/);
+  assert.match(gas, /compileUnifiedAdvisory_\(stableAdvisory, academicRosterSource\)/);
+  assert.match(gas, /advisor_roster:/);
+  assert.match(gas, /ownership_version:/);
+  assert.match(compiler, /teacher_assignments/);
+  assert.match(compiler, /owner_emails/);
 });
 
 test('teacher attendance maps signed-in teacher email to advisor labels without guessing shared rooms', () => {
@@ -21,7 +24,12 @@ test('teacher attendance maps signed-in teacher email to advisor labels without 
   assert.match(service, /function advisorLinksForTeacher\(/);
   assert.match(service, /teacher_email/);
   assert.match(service, /function buildTeacherAdvisorUiMaps\(/);
-  assert.match(service, /roomCandidates\.length === 1/);
+  const ownership = read('cf-redcake/red-cake-77d5/src/services/advisory-ownership.js');
+  assert.match(service, /advisoryTeachingLinks\(classesDoc\)/);
+  assert.match(service, /stableAdvisorSlotForPeriod/);
+  assert.doesNotMatch(service, /roomCandidates/);
+  assert.match(ownership, /advisor_roster/);
+  assert.match(ownership, /advisoryOwners/);
   assert.match(service, /teacher_advisors_by_period/);
   assert.match(service, /teacher_advisor_to_room/);
   assert.match(service, /teacher_advisor_name/);

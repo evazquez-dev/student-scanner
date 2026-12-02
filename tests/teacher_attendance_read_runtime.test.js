@@ -1,3 +1,4 @@
+// EAGLENEST_UNIFIED_ADVISORY_TEST_FIX_V1
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const path = require('node:path');
@@ -104,9 +105,9 @@ function seed({ practice = false } = {}) {
         '111111111': { '1': 'ENG100.1', '2': 'SCI100.1', FM1: 'Advisory Alpha' },
         '222222222': { '1': 'ENG100.1', FM1: 'Advisory Alpha' }
       },
-      advisor_links: [
-        { teacher_name: 'Advisory Alpha', teacher_email: 'teacher@school.org', room: '310', alt_room: '204' }
-      ]
+      advisor_roster: { ownership_version:1, sections:{
+        'ADV.9A': { assoc_section:'ADV.9A', teacher_name:'Advisory Alpha', teacher_email:'teacher@school.org', room:'310', alt_room:'204', grade:'9', students:['111111111','222222222'] }
+      } }
     },
     locs_v1: { locations: [
       { name: '302', type: 'class' },
@@ -185,14 +186,14 @@ test('future Teacher Attendance periods stay selectable while carrying read-only
   assert.match(p1.label, /\[view only\]/i);
 });
 
-test('advisor link room fallback never guesses when multiple advisor labels share a room', async () => {
+test('official advisory assignment never guesses when multiple advisor labels share a room', async () => {
   const { handleTeacherAttendanceReadRequest } = await loadRoute();
   const env = makeEnv();
   const classes = JSON.parse(await env.ROSTER.get('student_classes_v1'));
   classes.courses['222222222'].FM1 = 'Advisory Beta';
-  classes.advisor_links = [
-    { teacher_name: 'Name Not Present', teacher_email: 'teacher@school.org', room: '310', alt_room: '' }
-  ];
+  classes.advisor_roster.sections['ADV.9A'].teacher_name = 'Name Not Present';
+  // A shared physical room is not sufficient evidence of a scheduled advisory.
+  classes.advisor_links = [{teacher_name:'Advisory Alpha',teacher_email:'teacher@school.org',room:'310'}]; // retired data must be ignored
   await env.ROSTER.put('student_classes_v1', JSON.stringify(classes));
 
   const response = await handleTeacherAttendanceReadRequest(request('/admin/teacher_att/options'), env, {});
@@ -267,4 +268,22 @@ test('non-GET Teacher Attendance mutation methods are not captured by the read h
     method: 'POST', headers: { 'x-admin-session': 'teacher-sid', 'content-type': 'application/json' }, body: '{}'
   });
   assert.equal(await handleTeacherAttendanceReadRequest(req, env, {}), null);
+});
+
+test('co-owner gets the official advisory schedule even if assigned to another advisory too', async () => {
+  const {buildTeacherAttendanceOptions} = await import(`${serviceUrl}?shared=${Date.now()}-${Math.random()}`);
+  const env=makeEnv();
+  const classes=JSON.parse(await env.ROSTER.get('student_classes_v1'));
+  classes.advisor_roster.sections['ADV.9A']={assoc_section:'ADV.9A',teacher_name:'Advisory Alpha',teacher_email:'owner@school.org',room:'310',grade:'9',students:['111111111'],owners:[{email:'teacher@school.org',name:'Teacher One'}]};
+  classes.advisor_roster.sections['ADV.9B']={assoc_section:'ADV.9B',teacher_name:'Advisory Beta',teacher_email:'teacher@school.org',room:'310',grade:'9',students:['222222222']};
+  classes.courses['222222222'].FM1='Advisory Beta';
+  await env.ROSTER.put('student_classes_v1',JSON.stringify(classes));
+  const mode={practice:false,date:todayNY()};
+  const shared=await buildTeacherAttendanceOptions(env,mode,'teacher@school.org');
+  assert.deepEqual(shared.teacher_advisors_by_period.FM1.slice().sort(),['Advisory Alpha','Advisory Beta']);
+  const official=await buildTeacherAttendanceOptions(env,mode,'owner@school.org');
+  assert.deepEqual(official.teacher_advisors_by_period.FM1,['Advisory Alpha']);
+  const unrelated=await buildTeacherAttendanceOptions(env,mode,'unrelated@school.org');
+  assert.deepEqual(unrelated.teacher_advisors_by_period.FM1,[]);
+  assert.equal(unrelated.teacher_advisor_linked,false);
 });

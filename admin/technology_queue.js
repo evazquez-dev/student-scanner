@@ -8,7 +8,7 @@ const today=()=>new Intl.DateTimeFormat('en-CA',{timeZone:'America/New_York',yea
 const button=(label,fn)=>{const b=node('button',label);b.type='button';b.onclick=fn;return b;};
 const select=(options,value)=>{const s=node('select');for(const [k,label] of options)s.append(new Option(label,k));s.value=value;return s;};
 const field=(label,input)=>{const l=node('label',label);l.append(input);return l;};
-function mount(root,{api,surface,office_id='',readOnly=false,openStudent,openDevice,openTicket}){
+function mount(root,{api,surface,office_id='',readOnly=false,openStudent,openDevice,openTicket,getOfficeVisit,onLeft}){ // EAGLENEST_OFFICE_DEPARTURE_V24
  if(!root||typeof api!=='function')return;
  let stopped=false,busy=false,seq=0,data=null,cursor='',mode='open',dialog=null;
  const header=node('div');header.className='tq-line';header.append(node('h3','Technology Assistance'));const refreshButton=button('Refresh',()=>load());header.append(refreshButton);
@@ -28,6 +28,10 @@ function mount(root,{api,surface,office_id='',readOnly=false,openStudent,openDev
  if(data.can_assess){if(Array.isArray(row.assignments)){card.append(node('p',row.assignments.length?'Assigned devices / loaners:':'No active assignment found in device history.'));for(const a of row.assignments){const d=node('div');d.className='tq-line';d.append(node('span',`${a.kind} · ${a.serial_number||a.asset_tag||a.device_id} · ${a.operational_status||''}`));if(openDevice)d.append(button('Open device',()=>openDevice(a.device_id)));card.append(d);}}
  if(Array.isArray(row.tickets))for(const t of row.tickets){const d=node('div');d.className='tq-line';d.append(node('span',`${t.ticket_number||'Ticket'} · ${t.title||''} · ${t.status}`));if(openTicket)d.append(button('Open ticket',()=>openTicket(t.id)));card.append(d);}
  const controls=node('div');controls.className='tq-line';if(!readOnly&&row.status!=='resolved'){if(!row.owner)controls.append(button('Claim request',()=>claim(row)));controls.append(button('Assess / assign',()=>assess(row)));}controls.append(button('Request history',()=>history(row)),studentLink(row));card.append(controls);}
+ // Only the Main Office panel supplies the current authoritative visit and callback.
+ if(surface==='main_office'&&!readOnly&&row.currently_in_office&&typeof getOfficeVisit==='function'&&typeof onLeft==='function'){
+  const visit=getOfficeVisit(row.osis);if(visit)card.append(button('Left',async()=>{await onLeft(visit);await load();}));
+ }
  list.append(card);}
  }
  async function load(){if(stopped||busy||dialog)return;const n=++seq;try{const result=await call('tech_list',{mode,date:day.value,osis:student.value.trim(),cursor});if(stopped||n!==seq||dialog)return;data=result;tell('');draw();}catch(e){if(n===seq&&!stopped){data=null;list.replaceChildren();create.hidden=true;more.hidden=true;tell('Technology queue unavailable: '+e.message);}}}

@@ -33,6 +33,8 @@
     if(isAllLanes())return true;
     const lane=String(b.staff_email||'').toLowerCase();
     if(lane===me())return true;
+    const shared=(bundle?.requirement?.students||[]).find(r=>String(r.student_number)===String(b.student_number));
+    if((shared?.advisor_owners||[]).some(o=>o.email===me())&&(shared?.advisor_owners||[]).some(o=>o.email===lane))return true;
     const slot=b._live?b._slot:slotFor(b);
     if(!slot?.start_iso)return false;
     const time=new Intl.DateTimeFormat('en-GB',{timeZone:activeEvent()?.timezone||TODAY_TZ,hour:'2-digit',minute:'2-digit',hour12:false}).format(new Date(slot.start_iso));
@@ -236,7 +238,7 @@
     }
     if(groupMode==='classes'){hint.textContent='From authorized PowerSchool-linked academic group memberships. Choose a class above.';if(!myGroups.length){host.innerHTML='<p class="muted">Class groups unavailable for this account. Use the authorized search or Student Contacts.</p>';return;}}
     else hint.textContent='Advisees are read from this conference event’s required roster snapshot.';
-    const candidates=groupMode==='advisees'?(bundle?.requirement?.students||[]).filter(r=>String(r.advisor_email||'').toLowerCase()===me()||(isAllLanes()&&String(bundle?.requirement?.scope?.type||'')==='my')).map(r=>({osis:r.student_number,name:r.student_name,subtitle:r.status||'Advisee'})):availableStudents.map(x=>({osis:x.osis,name:x.name,subtitle:x.grade_level?'Grade '+x.grade_level:''}));
+    const candidates=groupMode==='advisees'?(bundle?.requirement?.students||[]).filter(r=>(r.advisor_owners||[{email:r.advisor_email}]).some(o=>String(o.email||'').toLowerCase()===me())||(isAllLanes()&&String(bundle?.requirement?.scope?.type||'')==='my')).map(r=>({osis:r.student_number,name:r.student_name,subtitle:r.status||'Advisee'})):availableStudents.map(x=>({osis:x.osis,name:x.name,subtitle:x.grade_level?'Grade '+x.grade_level:''}));
     const unique=[...new Map(candidates.filter(x=>sid(x.osis)).map(x=>[sid(x.osis),x])).values()].filter(x=>!q||`${x.name} ${x.osis}`.toLowerCase().includes(q)).slice(0,120);
     drawStudents(unique);if(!unique.length)host.innerHTML='<p class="muted">No students in this group. Choose another group or use authorized search.</p>';
   }

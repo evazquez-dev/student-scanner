@@ -1,3 +1,4 @@
+// EAGLENEST_UNIFIED_ADVISORY_TEST_FIX_V1
 // EAGLENEST_GTL_PROXY_LEGACY_STATIC_COMPAT_V2: legacy static assertions now cover both original office and GTL scoped permissions.
 const fs = require('fs');
 const path = require('path');
@@ -23,7 +24,7 @@ assert.match(html, /Conference Booking Proxies can choose any participating advi
 
 assert.match(required, /function reqIsBookingDesk\(\)/);
 assert.match(required, /function reqIsBookingDesk\(\)\{return !reqIsAdmin\(\)&&isBookingDesk\(\);\}/);
-assert.match(required, /if\(isGtlBookingDesk\(\)\)slots=slots\.filter\(slot=>slot\.staff_email===row\.advisor_email\);/);
+assert.match(required, /if\(isGtlBookingDesk\(\)\)slots=slots\.filter\(slot=>\(row\.advisor_owners\|\|\[\{email:row\.advisor_email\}\]\)\.some\(o=>o\.email===slot\.staff_email\)\);/);
 assert.match(required, /conference_event_admin/);
 assert.match(required, /Conference booking desk/);
 assert.match(required, /if\(!reqCanViewAll\(\)\)slots=slots\.filter/);

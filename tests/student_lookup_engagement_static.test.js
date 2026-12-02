@@ -1,3 +1,4 @@
+// EAGLENEST_UNIFIED_ADVISORY_TEST_FIX_V1
 // EAGLENEST_GTL_PROXY_LEGACY_STATIC_COMPAT_V2: legacy static assertions now cover both original office and GTL scoped permissions.
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
@@ -43,7 +44,11 @@ assert.match(confRoute, /createConferenceBooking\(env, bookingInput, actorEmail,
 assert.match(confRoute, /gtlEngagementGrant = gtlBookingProxy && \(await assertGtlConferenceBooking\(/);
 assert.match(confRoute, /const canViewAllConferenceLanes = isAdmin \|\| bookingProxy/);
 
-assert.match(confContext, /isBookingProxy \? advisorEmail : actorEmail/);
+assert.match(confContext, /eligibleOwners = conferenceOwners\(advisor \|\| \{\}\)\.filter\(owner=>staffMap\.has\(owner\.email\)\)/);
+assert.match(confContext, /eligibleOwners\.some\(owner=>owner\.email===actorEmail\)/);
+assert.match(confContext, /eligibleOwners\.some\(owner=>owner\.email===slot\.staff_email\)/);
+assert.match(confContext, /if \(!canLogBook\) openSlots = \[\]/);
+assert.match(confContext, /if \(!isConferenceOwner\(required,slotStaffEmail\)\)/);
 assert.match(confContext, /booking_proxy_advisor_scoped/);
 assert.match(confContext, /conference_student_advisor_lane_required/);
 assert.match(confContext, /String\(required\.event_status \|\| ''\) !== 'active'/);
