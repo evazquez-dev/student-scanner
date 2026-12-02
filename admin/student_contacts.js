@@ -930,6 +930,24 @@ function renderCommunicationHistory() {
   }
 }
 
+// EAGLENEST_FASC_RESCHEDULE_V1 — independent of the communication save flow.
+async function refreshFaSCReschedule_(osis){
+  const host=document.getElementById('fascRescheduleHost');if(!host)return;host.replaceChildren();
+  try{
+    const response=await adminFetch(`/admin/conferences/student_context?student_number=${encodeURIComponent(osis)}`);
+    const data=await response.json();if(!response.ok||!data.ok||String(currentStudent?.osis)!==osis)return;
+    const call=async(path,init)=>{const r=await adminFetch(path,init);const j=await r.json().catch(()=>({}));if(!r.ok||!j.ok)throw new Error(j.error||`HTTP ${r.status}`);return j;};
+    for(const row of data.conferences||[]){
+      if(row.booking?.status!=='scheduled'||row.event?.status!=='active')continue;
+      // Ask the server to verify permission, including co-advisors and scoped GTLs.
+      try{await call('/admin/conferences/booking/reschedule',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({mode:'options',booking_id:row.booking.booking_id})});}catch{continue;}
+      if(String(currentStudent?.osis)!==osis)return;
+      const btn=document.createElement('button');btn.type='button';btn.textContent=`Reschedule FaSC — ${row.event.title||'Conference'} (${window.EagleNESTFaSCReschedule.fmt(row.booking.start_iso)})`;
+      btn.addEventListener('click',async()=>{try{await window.EagleNESTFaSCReschedule.open({bookingId:row.booking.booking_id,api:call,onSaved:async()=>{await refreshFaSCReschedule_(osis);await loadCommunicationHistory();await loadMyAppointments_();}});}catch(e){alert(`Could not open rescheduling: ${e.message}`);}});host.append(btn);
+    }
+  }catch(e){console.warn('FaSC reschedule availability',e);}
+}
+
 async function selectStudent(item) {
   currentStudent = { osis: String(item.osis || ''), name: item.name || '', email: item.email || '' };
   currentData = null;
@@ -942,6 +960,7 @@ async function selectStudent(item) {
   communicationHistoryCard.hidden = false;
   studentName.textContent = currentStudent.name || '—';
   studentMeta.textContent = `OSIS ${currentStudent.osis}`;
+  refreshFaSCReschedule_(currentStudent.osis);
   contactCount.textContent = '';
   syncStamp.textContent = '';
   contactsEl.innerHTML = '';

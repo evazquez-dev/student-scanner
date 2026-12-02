@@ -16,7 +16,14 @@ assert.match(page, /function isGtlBookingDesk\(\)/);
 assert.match(page, /function isBookingDesk\(\)/);
 assert.match(page, /conference_booking_proxy/);
 assert.match(page, /conference_event_admin/);
-assert.match(page, /Cancel \/ reschedule/);
+// EAGLENEST_FASC_RESCHEDULE_V1: the booking desk now has separate actions.
+const deskActions = page.match(/if\(isBookingDesk\(\)\)return `([^`]+)`;/)?.[1];
+assert.ok(deskActions, 'booking desk action template exists');
+assert.match(deskActions, /data-book-action="reschedule"[^>]*>Reschedule<\/button>/);
+assert.match(deskActions, /data-book-action="cancelled"[^>]*>Cancel<\/button>/);
+assert.doesNotMatch(deskActions, /data-book-action="(?:complete|no_show)"/);
+assert.match(page, /if\(action==='reschedule'\)/);
+assert.match(page, /EagleNESTFaSCReschedule\.open\(/);
 assert.match(page, /canViewAllLanes\(\).*staff_email/s);
 
 assert.match(html, /Conference Booking Proxy:/);

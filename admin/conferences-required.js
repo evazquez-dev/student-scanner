@@ -315,10 +315,15 @@
         <td>${reqEsc((row.advisor_owners||[]).map(o=>o.name||o.email).join(" / ")||row.advisor_name||row.advisor_email)}<div class="muted small">${reqEsc(row.assoc_section||'')}</div></td>
         <td>${outreach}</td>
         <td><span class="reqStatus ${reqEsc(row.status)}">${reqEsc(reqStatusLabel(row.status))}</span><div class="muted small" style="margin-top:5px">${reqEsc(bookingDescription(row))}</div></td>
-        <td><div class="reqRowActions"><button type="button" data-req-action="contact" data-osis="${reqEsc(row.student_number)}">${row.status==='booked'?'Log outreach':'Contact / Book'}</button><button type="button" data-req-action="contacts" data-osis="${reqEsc(row.student_number)}">Student Contacts</button></div></td>
+        <td><div class="reqRowActions"><button type="button" data-req-action="contact" data-osis="${reqEsc(row.student_number)}">${row.status==='booked'?'Log outreach':'Contact / Book'}</button>${row.booking?.status==='scheduled'?`<button type="button" data-req-action="reschedule" data-osis="${reqEsc(row.student_number)}">Reschedule</button>`:''}<button type="button" data-req-action="contacts" data-osis="${reqEsc(row.student_number)}">Student Contacts</button></div></td>
       </tr>`;
     }).join('');
     body.querySelectorAll('[data-req-action="contact"]').forEach((btn)=>btn.addEventListener('click',()=>openRequirementOutreach(btn.dataset.osis)));
+    // EAGLENEST_FASC_RESCHEDULE_V1
+    body.querySelectorAll('[data-req-action="reschedule"]').forEach(btn=>btn.addEventListener('click',async()=>{
+      const row=rows.find(r=>String(r.student_number)===btn.dataset.osis);if(!row?.booking)return;
+      try{await window.EagleNESTFaSCReschedule.open({bookingId:row.booking.booking_id,api,onSaved:async()=>{await loadBundle(bundle.event.event_id);setStatus('Conference rescheduled.','good');}});}catch(e){setStatus(`Could not open rescheduling: ${e.message}`,'error');}
+    }));
     body.querySelectorAll('[data-req-action="contacts"]').forEach((btn)=>btn.addEventListener('click',()=>{
       const u=new URL('./student_contacts.html',location.href);u.searchParams.set('osis',btn.dataset.osis||'');location.href=u.toString();
     }));
