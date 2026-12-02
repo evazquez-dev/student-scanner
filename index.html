@@ -2741,13 +2741,17 @@
       if(__SCAN_RESULT_FOREGROUND){setStatus('Arrival recorded. Please see Main Office staff.');if(result.office_purpose_prompt)openOfficePurposePopup_(event,result);}
     } else if (['office_in','office_out','office_repeat_in','office_repeat_out','office_denied'].includes(action)) {
       const denied=action==='office_denied', out=action==='office_out'||action==='office_repeat_out';
-      const label=denied?'NOT ALLOWED':out?'OUT':'IN';
+      // EAGLENEST_MAIN_OFFICE_CHECKIN_ONLY_V242 — preserve the server's outcome.
+      const technical=denied&&(String(result.denial_reason||'').startsWith('office_scan')||/Scanner not enabled|not locked|invalid clock|current school date/i.test(result.detail||''));
+      const label=technical?'SCANNER NEEDS ATTENTION':denied?'NOT ALLOWED':out?'OUT':result.label==='ALREADY IN'?'ALREADY IN':'IN';
       if(denied)beepBad();else if(out)beepNeutralUp();else beepGood();
-      updateRowToSuccess(row,{name:resolved.name,code,lockerNum:label,lockerColor:'',when});
-      showSuccess(resolved.name,code,label,'',when);
-      if(denied&&__SCAN_RESULT_FOREGROUND)setStatus(result.detail||'See office staff.');
+      const officeDetail=denied||label==='ALREADY IN'?String(result.detail||'See office staff.'):'';
+      updateRowToSuccess(row,{name:resolved.name,code,lockerNum:label,lockerColor:officeDetail,when});
+      showSuccess(resolved.name,code,label,officeDetail,when);
+      if((denied||label==='ALREADY IN')&&__SCAN_RESULT_FOREGROUND)setStatus(officeDetail);
       if(action==='office_in'&&result.visit_purpose==='phone'&&__SCAN_RESULT_FOREGROUND){const notice=document.createElement('div');notice.className='muted';notice.textContent='Phone Pass arrival recorded. Wait for office staff to confirm pickup or return.';resultEl.append(notice);setStatus('Phone Pass arrival recorded. Wait for office staff.');} // EAGLENEST_MAIN_OFFICE_PHONE_V21
       if(action==='office_in'&&__SCAN_RESULT_FOREGROUND&&result.office_purpose_prompt)openOfficePurposePopup_(event,result);
+      if(action==='office_repeat_in'&&__SCAN_RESULT_FOREGROUND&&result.office_purpose_prompt?.repeat===true)openOfficePurposePopup_(event,result);
       if(action==='office_in'&&__SCAN_RESULT_FOREGROUND&&result.visit_purpose&&!result.office_purpose_prompt){const notice=document.createElement('div');notice.className='muted';notice.textContent=result.detail||((OFFICE_PURPOSE_LABELS_[result.visit_purpose]||'General visit')+' — checked in. Please see office staff.');resultEl.append(notice);}
     } else if (action === 'bathroom_in' || action === 'bathroom_out') {
       if (action === 'bathroom_in') beepGood(); else beepNeutralUp();
@@ -2784,8 +2788,10 @@
       showSuccess(resolved.name, code, 'CANCELLED', 'Card read kept — no OUT action', when);
     } else if (action === 'superseded' || action === 'class_superseded') {
       beepNeutralUp();
-      updateRowToSuccess(row, { name:resolved.name, code, lockerNum:'SYNCED', lockerColor:'Older event — live state unchanged', when });
-      showSuccess(resolved.name, code, 'SYNCED', 'Older event — live state unchanged', when);
+      const syncedLabel=isOfficeLocation(event.location)?'SCAN AGAIN':'SYNCED';
+      const syncedDetail=isOfficeLocation(event.location)?'Newer location recorded. Please scan again.':'Older event — live state unchanged';
+      updateRowToSuccess(row, { name:resolved.name, code, lockerNum:syncedLabel, lockerColor:syncedDetail, when });
+      showSuccess(resolved.name, code, syncedLabel, syncedDetail, when);
     } else {
       beepGood();
       updateRowToSuccess(row, { name:resolved.name || res?.name, code, lockerNum:result.label || '', lockerColor:result.detail || '', when });
@@ -3060,6 +3066,14 @@
 
     const nameHtml = nameHtmlWithBadge(name);
 
+    if (isOfficeLocation(loc)) {
+      tr.className = '';
+      tr.innerHTML = `<td class="name history-name-col">${nameHtml}</td>
+        <td class="history-status-col">${officeResultBadge_(lockerNum)}</td>
+        <td class="history-dest-col">${esc(lockerColor||'—')}</td>
+        <td class="history-time-col">${fmtTime(when)}</td>`;
+      return;
+    }
     if (isTrackedOutIn(loc) || isBathroomLocation(loc)) {
       const label = String(lockerNum||'').toUpperCase();
       const isOut = label === 'OUT', isIn  = label === 'IN', isNA = label === 'NOT ALLOWED';
@@ -3330,11 +3344,29 @@
     setStatus(room ? `Exit denied. Go to ${room}.` : 'Exit denied. See staff for instructions.');
   }
 
+  // EAGLENEST_MAIN_OFFICE_CHECKIN_ONLY_V242 — office states are not binary IN/OUT.
+  function officeResultBadge_(value){
+    const label=String(value||'').trim().toUpperCase()||'SEE STAFF';
+    const style=label==='IN'||label==='ALREADY IN'?'badge--in':label==='OUT'?'badge--out':label==='NOT ALLOWED'?'badge--na':'office-badge-neutral';
+    const neutral=style==='office-badge-neutral'?' style="background:#fff3cd;color:#664d03"':'';
+    return `<span class="badge ${style}"${neutral}>${esc(label)}</span>`;
+  }
   function showSuccess(name, code, lockerNum, lockerColor, when){
     if (!__SCAN_RESULT_FOREGROUND) return;
     const loc = getLocation();
 
-    if (isSeniorOutIn() || isRecessOutIn(loc) || isGymOutIn(loc) || isBathroomLocation(loc) || isOfficeLocation(loc)) {
+    if (isOfficeLocation(loc)) {
+      const label=String(lockerNum||'').toUpperCase(), detail=String(lockerColor||'');
+      const heading=label==='IN'?'Welcome':label==='ALREADY IN'?'Already checked in':label==='SEE STAFF'?'Welcome — please see staff':label==='OUT'?'Checked out':label==='SCAN AGAIN'||label==='SYNCED'?'Please scan again':'See office staff';
+      resultEl.innerHTML=`<div class="ok">${esc(heading)}</div>
+        <div class="name">${nameHtmlWithBadge(name)}</div>
+        <div class="code">${esc(code)} — ${officeResultBadge_(label)}</div>
+        ${detail?`<div class="muted">${esc(detail)}</div>`:''}
+        <div class="muted">${fmtTime(when)}</div>`;
+      setStatus(detail||'Ready. Scan next card…');
+      return;
+    }
+    if (isSeniorOutIn() || isRecessOutIn(loc) || isGymOutIn(loc) || isBathroomLocation(loc)) {
       const label = String(lockerNum||'').toUpperCase();
       const isOut = label === 'OUT';
       const isIn  = label === 'IN';
@@ -3667,7 +3699,7 @@
   function consumeOfficePurpose_(loc){return isOfficeLocation(loc)?'__PROMPT__':'';}
   function openOfficePurposePopup_(event,result){
     const receipt=result?.office_purpose_prompt;
-    if(!['office_in','office_return_review'].includes(result?.action)||!receipt?.token||!Array.isArray(receipt.options)||receipt.options.length<1||event.location!==getLocation()||IS_MODAL_OPEN||isModalVisible())return;
+    if(!['office_in','office_return_review','office_repeat_in'].includes(result?.action)||result?.action==='office_repeat_in'&&receipt?.repeat!==true||!receipt?.token||!Array.isArray(receipt.options)||receipt.options.length<1||event.location!==getLocation()||IS_MODAL_OPEN||isModalVisible())return;
     const root=document.getElementById('officePurposeMenu');if(!root||typeof root.showModal!=='function')return;
     const pending={event,receipt,timer:null,controller:null,busy:false};
     const options=receipt.options.filter(k=>Object.prototype.hasOwnProperty.call(OFFICE_PURPOSE_LABELS_,k));if(!options.length)return;
