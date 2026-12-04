@@ -940,7 +940,7 @@
     const campuses=Array.isArray(access?.office_staff_campuses) ? access.office_staff_campuses : [];
     const mainOffice=campuses.some((value)=>String(value||'').trim().toLowerCase()==='high school');
     if(!mainOffice)return;
-    if(/phone_pass\.html$/i.test(location.pathname||''))return;
+    // EAGLENEST_OFFICE_PHONE_POPUP_V2: arrival tasks also show on the Phone Pass page.
     if(access?.view_as?.active===true||access?.view_as?.read_only===true)return;
     if(document.getElementById('eaglenestPhonePickupPopupScript'))return;
 
@@ -954,7 +954,7 @@
 
     const script=document.createElement('script');
     script.id='eaglenestPhonePickupPopupScript';
-    script.src='./phone_pickup_popup.js?v=20261204-office-arrival1';
+    script.src='./office_arrival_popups.js?v=20261204-office-arrival2';
     script.defer=true;
     document.head.appendChild(script);
   }

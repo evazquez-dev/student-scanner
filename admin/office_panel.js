@@ -66,8 +66,8 @@ function mount(root,{api,openStudent,readOnly=false,surface='counselor_dashboard
   form.onsubmit=e=>{e.preventDefault();if(dir.value==='out'&&!confirm('Physical checkout does not release any active Staff Pull. Continue?'))return;perform(dir.value,code.value.trim(),dir.value==='in'?reason.value:'','','scan');};
   search.oninput=()=>{clearTimeout(timer);const q=search.value.trim(),n=++searchSeq,id=selected;results.replaceChildren();if(q.length<2||!id)return;timer=setTimeout(async()=>{try{const j=await call('search',{office_id:id,q});if(n!==searchSeq||id!==selected||stopped)return;for(const v of j.students){const b=el('button',`${v.name} · ${v.osis}`);b.type='button';b.onclick=()=>{code.value=v.osis;search.value=v.name;results.replaceChildren();code.focus();};results.append(b);}}catch(e){if(n===searchSeq)message(e.message,true);}},250);};
   select.onchange=()=>{if(busy)return;selected=select.value;searchSeq++;purpose.value='general';clear();code.value='';search.value='';options(offices.find(o=>o.id===selected));load();};refresh.onclick=load;
-  const interval=setInterval(()=>{if(!document.hidden)load();},15000);const visible=()=>{if(!document.hidden)load();};document.addEventListener('visibilitychange',visible);load();
-  return {refresh:load,destroy(){stopped=true;seq++;clearInterval(interval);clearTimeout(timer);document.removeEventListener('visibilitychange',visible);clear();root.hidden=true;}};
+  const interval=setInterval(()=>{if(!document.hidden)load();},15000);const visible=()=>{if(!document.hidden)load();};document.addEventListener('visibilitychange',visible);const popupResolved=()=>{if(surface==='main_office')load();};window.addEventListener('eaglenest-office-popup-resolved',popupResolved);load();
+  return {refresh:load,destroy(){stopped=true;seq++;clearInterval(interval);clearTimeout(timer);document.removeEventListener('visibilitychange',visible);window.removeEventListener('eaglenest-office-popup-resolved',popupResolved);clear();root.hidden=true;}};
 }
 window.EAGLENEST_OFFICE_PANEL=Object.freeze({mount});
 })();

@@ -13,7 +13,7 @@
     'staff_pull_admin_session_v1',
     'phone_pass_admin_session_v1'
   ];
-  let timer=null,positionTimer=null,stopped=false,pollSequence=0;
+  let timer=null,positionTimer=null,stopped=false;
 
   function esc(value){return String(value??'').replace(/[&<>"']/g,ch=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[ch]))}
   function sid(){try{for(const key of SESSION_KEYS){const v=String(sessionStorage.getItem(key)||localStorage.getItem(key)||'').trim();if(v)return v}}catch{}return''}
@@ -68,17 +68,7 @@
       card.setAttribute('aria-live','polite');
       card.setAttribute('role','status');
       card.tabIndex=0;
-      const open=()=>{
-        const officeId=card.dataset.officeId||'';
-        const url=new URL(officeId?'./main_office.html':'./phone_pass.html',location.href);
-        if(officeId){
-          url.searchParams.set('office',officeId);
-          if(/main_office\.html$/i.test(location.pathname)&&document.querySelector('.op-phone:not([hidden])')?.dataset.officeId===officeId){
-            document.querySelector('.op-phone:not([hidden])').scrollIntoView({block:'start'});return;
-          }
-        }
-        location.href=url.toString();
-      };
+      const open=()=>{location.href=new URL('./phone_pass.html',location.href).toString()};
       card.addEventListener('click',open);
       card.addEventListener('keydown',e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();open()}});
       document.body.appendChild(card);
@@ -122,7 +112,7 @@
   function render(data){
     const card=ensureCard();
     const events=Array.isArray(data?.events)?data.events:[];
-    if(data?.enabled!==true||!events.length){card.dataset.show='0';card.dataset.kind='';card.dataset.officeId='';return}
+    if(data?.enabled!==true||!events.length){card.dataset.show='0';card.dataset.kind='';return}
 
     const event=events[0]||{};
     const kind=String(event.kind||'pickup').toLowerCase()==='return'?'return':'pickup';
@@ -132,20 +122,7 @@
     const extra=total>1?`${total-1} other pending Phone Pass request${total===2?'':'s'}`:'';
 
     card.dataset.kind=kind;
-    const arrived=event.source==='office_arrival'&&!!event.office_id;
-    card.dataset.officeId=arrived?event.office_id:'';
-    if(arrived){
-      const arrivalTime=fmtClock(event.arrived_at);
-      const detail=[kind==='return'?'Phone currently in student’s possession':event.flow==='free_pickup'?'Daily Free Pass · Eligible for pickup':'Teacher-requested pickup',arrivalTime?`arrived ${arrivalTime}`:''].filter(Boolean).join(' • ');
-      const lockerLabel=event.locker_known===false?'Locker information unavailable':locker(event);
-      card.innerHTML=`
-        <div class="enPickupEyebrow"><span class="enPickupDot"></span>Main Office phone ${kind==='return'?'return':'pickup'}</div>
-        <div class="enPickupTitle">${esc(event.name||'Student')} is waiting ${kind==='return'?'to return their phone':'in the Main Office'}</div>
-        <div class="enPickupMeta">${esc(detail)}</div>
-        <div class="enPickupDetail"><strong>${esc(lockerLabel)}</strong>${event.phone_note?`<span>${esc(event.phone_note)}</span>`:''}</div>
-        ${extra?`<div class="enPickupDetail"><strong>${esc(extra)}</strong><span>${esc(`${pickupCount} pickup • ${returnCount} return`)}</span></div>`:''}
-        <div class="enPickupHint">Click anywhere to open Main Office Dashboard</div>`;
-    }else if(kind==='return'){
+    if(kind==='return'){
       card.innerHTML=`
         <div class="enPickupEyebrow"><span class="enPickupDot"></span>Main Office phone return</div>
         <div class="enPickupTitle">${esc(event.name||'Student')} is coming to return their phone</div>
@@ -162,28 +139,20 @@
         <div class="enPickupHint">Click anywhere to open Phone Pass</div>`;
     }
     card.dataset.show='1';
-    card.title=arrived?'Open Main Office Dashboard':'Open Phone Pass';
+    card.title='Open Phone Pass';
     position();
   }
 
   async function poll(){
     if(stopped)return;
-    const seq=++pollSequence;
     try{
       const r=await fetch(new URL('/admin/phone_pass/pickup_popup',API_BASE),{
         method:'GET',headers:headers(),credentials:'include',cache:'no-store'
       });
       const data=await r.json().catch(()=>null);
-      if(stopped||seq!==pollSequence)return;
       if(r.status===403||data?.enabled===false){render({enabled:false,events:[]});stop();return}
       if(r.ok&&data?.ok)render(data);
-      else hideStaleArrival();
-    }catch{if(!stopped&&seq===pollSequence)hideStaleArrival()}
-  }
-
-  function hideStaleArrival(){
-    const card=document.getElementById('eaglenestPhonePickupPopup');
-    if(card?.dataset.officeId){card.dataset.show='0';card.dataset.officeId='';}
+    }catch{}
   }
 
   function start(){
@@ -196,7 +165,7 @@
   }
 
   function stop(){
-    stopped=true;pollSequence++;
+    stopped=true;
     if(timer)clearInterval(timer);timer=null;
     if(positionTimer)clearInterval(positionTimer);positionTimer=null;
     const card=document.getElementById('eaglenestPhonePickupPopup');

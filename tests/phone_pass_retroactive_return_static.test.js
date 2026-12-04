@@ -34,8 +34,10 @@ test('retroactive return closes phone workflow but never rewrites live-location 
   assert.match(block, /phone_out = false/);
   assert.match(block, /phone_returned_at = whenISO/);
   assert.match(block, /phone_return_mode = action === "retroactive_return" \? "retroactive" : "live"/);
-  assert.match(block, /live_location_unchanged: preserveLiveLocation/);
-  assert.match(block, /physical_applied: !preserveLiveLocation && !physicalSuperseded/);
+  // V2 permits physical checkout only for a guarded office popup handoff.
+  assert.match(block, /live_location_unchanged: preserveLiveLocation && !popupCheckout/);
+  assert.match(block, /physical_applied: popupCheckout \|\| \(!preserveLiveLocation && !physicalSuperseded\)/);
+  assert.match(block, /const popupCheckout = officeGuard\?\.popup === true/);
 });
 
 test('retroactive service path is audit-only and reports no physical mutation', () => {
