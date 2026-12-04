@@ -274,7 +274,7 @@ async function removeCoverage(gapKey){
 function renderModel(model){
   MODEL=model;TEACHERS=Array.isArray(model?.teacher_options)?model.teacher_options:[];COVER_STAFF=Array.isArray(model?.coverage_staff_options)?model.coverage_staff_options:[];
   const valid=new Set(TEACHERS.map(r=>r.teacher_key));SELECTED=new Set((model?.selected_teacher_keys||[]).filter(k=>valid.has(k)));
-  $('dateLine').textContent=`${fmtDay(model?.date)} · schedule source ${model?.schedule_date||'date unavailable'}`;
+  $('dateLine').textContent=`${fmtDay(model?.date)} · ${model?.day_label?.label || 'Rotation unavailable'} · schedule source ${model?.schedule_date||'date unavailable'}`;
   $('viewerPill').textContent=ACCESS?.email||model?.viewer?.email||'—';
   const warnings=[];
   if(model?.schedule_stale)warnings.push(`Coverage Planner stopped before calculating class gaps because Teacher Assignments is for ${model.schedule_date}, not today (${model.date}). Refresh/push today’s schedule first.`);
