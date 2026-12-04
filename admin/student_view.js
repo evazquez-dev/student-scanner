@@ -383,6 +383,13 @@ function dateKeyNY(iso){
   }catch{ return String(iso || '').slice(0,10); }
 }
 
+// EAGLENEST_STUDENT_LOOKUP_LOCATION_DATE_V1
+function currentLocationForToday(location, today = getNYDateISO()){
+  const timestamp = location?.updated_at;
+  if (!timestamp || dateKeyNY(timestamp) !== today) return null;
+  return location;
+}
+
 function currentPeriodId(){
   return String(dashboard?.schedule?.now?.periodLocal || '').trim();
 }
@@ -397,10 +404,12 @@ function scheduleModeLabel(mode){
 
 function renderOverview(){
   const data = dashboard || {};
-  const loc = data.location || null;
-  locLabel.textContent = String(loc?.location_label || loc?.locLabel || loc?.loc || '—');
-  locZone.textContent = String(loc?.zone || 'No location zone');
-  locUpdated.textContent = loc?.updated_at ? `Updated ${fmtDateTime(loc.updated_at)}` : 'Updated —';
+  const loc = currentLocationForToday(data.location);
+  locLabel.textContent = loc
+    ? String(loc.location_label || loc.locLabel || loc.loc || 'No location recorded today')
+    : 'No location recorded today';
+  locZone.textContent = loc ? String(loc.zone || 'No location zone') : '';
+  locUpdated.textContent = loc ? `Updated ${fmtDateTime(loc.updated_at)}` : '';
 
   const cur = data.schedule?.now || null;
   currentClass.textContent = cur?.course || (cur?.periodLocal ? `Period ${cur.periodLocal}` : '—');
@@ -762,7 +771,7 @@ function onTabKeydown(event){
 
 function currentBehaviorContext(){
   const current = dashboard?.schedule?.now || {};
-  const loc = dashboard?.location || {};
+  const loc = currentLocationForToday(dashboard?.location) || {};
   return {
     date:String(dashboard?.date || getNYDateISO()),
     room:String(current?.room || loc?.location_label || loc?.locLabel || loc?.loc || '').trim(),
