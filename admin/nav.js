@@ -567,6 +567,7 @@
         title: 'Operations',
         items: [
           { key:'hallway', label: MODULES.hallway || 'Hallway Monitor', href:'./hallway.html', description:'Live student locations' },
+          { key:'mass_student_finder', access_key:'hallway', label:'Mass Student Finder', href:'./mass_student_finder.html', description:'Find a list of students and group by scheduled classroom' },
           { key:'nurse_dashboard', label:'Nurse Dashboard', href:'./nurse_dashboard.html', description:'Authorized nurse visits, confidential documentation and pickup referrals' }, // EAGLENEST_NURSE_DASHBOARD_V30_32
           { key:'main_office', label:'Main Office Dashboard', href:'./main_office.html', description:'Main Office visits and Phone Pass arrivals' }, // EAGLENEST_MAIN_OFFICE_PHONE_V21
           { key:'offices', label:'My Offices', href:'./offices.html', description:'Office occupancy and student check-in/out' }, // EAGLENEST_OFFICES_PHASE1
