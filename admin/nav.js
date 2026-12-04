@@ -568,6 +568,7 @@
         items: [
           { key:'hallway', label: MODULES.hallway || 'Hallway Monitor', href:'./hallway.html', description:'Live student locations' },
           { key:'mass_student_finder', access_key:'hallway', label:'Mass Student Finder', href:'./mass_student_finder.html', description:'Find a list of students and group by scheduled classroom' },
+          { key:'shared_student_lists', access_key:'shared_student_lists_view', label:'Shared Student Lists', href:'./shared_student_lists.html', description:'Shared retrieval boards and saved searches' },
           { key:'nurse_dashboard', label:'Nurse Dashboard', href:'./nurse_dashboard.html', description:'Authorized nurse visits, confidential documentation and pickup referrals' }, // EAGLENEST_NURSE_DASHBOARD_V30_32
           { key:'main_office', label:'Main Office Dashboard', href:'./main_office.html', description:'Main Office visits and Phone Pass arrivals' }, // EAGLENEST_MAIN_OFFICE_PHONE_V21
           { key:'offices', label:'My Offices', href:'./offices.html', description:'Office occupancy and student check-in/out' }, // EAGLENEST_OFFICES_PHASE1
@@ -637,6 +638,7 @@
     const visibleByAccess = (it) => {
       const can = access?.can || {};
       if(it.key==='counselor_academic'||it.key==='academic_programming'){const role=String(access?.role||'').trim().toLowerCase();if(access?.view_as?.active===true||access?.view_as?.read_only===true)return false;if(role==='super_admin'&&can.super_admin===true)return true;if(can[it.key==='counselor_academic'?'academic_counseling_read':'academic_programming_read']===true)return true;if(can.counselor_dashboard!==true)return false;return role==='admin'?can.counselor_admin_review===true&&can.counselor_admin_review_academic===true:can.counselor_notes===true&&can.counselor_academic===true;}
+      if(it.key==='shared_student_lists')return can.hallway===true&&can.shared_student_lists_view===true&&!access?.view_as?.active&&!access?.view_as?.read_only;
       if (Object.prototype.hasOwnProperty.call(can, it.key)) return can[it.key] === true;
       const accessKey = it.access_key || it.key; // EAGLENEST_DAILY_STUDENT_STATUS_V1
       if (accessKey !== it.key && Object.prototype.hasOwnProperty.call(can, accessKey)) return can[accessKey] === true;
