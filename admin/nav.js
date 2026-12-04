@@ -635,7 +635,7 @@
     // Legacy fallbacks are used only during staggered frontend/Worker deployment.
     const visibleByAccess = (it) => {
       const can = access?.can || {};
-      if(it.key==='counselor_academic'||it.key==='academic_programming'){const role=String(access?.role||'').trim().toLowerCase();if(access?.view_as?.active===true||access?.view_as?.read_only===true)return false;if(role==='super_admin'&&can.super_admin===true)return true;if(can.counselor_dashboard!==true)return false;return role==='admin'?can.counselor_admin_review===true&&can.counselor_admin_review_academic===true:can.counselor_notes===true&&can.counselor_academic===true;}
+      if(it.key==='counselor_academic'||it.key==='academic_programming'){const role=String(access?.role||'').trim().toLowerCase();if(access?.view_as?.active===true||access?.view_as?.read_only===true)return false;if(role==='super_admin'&&can.super_admin===true)return true;if(can[it.key==='counselor_academic'?'academic_counseling_read':'academic_programming_read']===true)return true;if(can.counselor_dashboard!==true)return false;return role==='admin'?can.counselor_admin_review===true&&can.counselor_admin_review_academic===true:can.counselor_notes===true&&can.counselor_academic===true;}
       if (Object.prototype.hasOwnProperty.call(can, it.key)) return can[it.key] === true;
       const accessKey = it.access_key || it.key; // EAGLENEST_DAILY_STUDENT_STATUS_V1
       if (accessKey !== it.key && Object.prototype.hasOwnProperty.call(can, accessKey)) return can[accessKey] === true;
