@@ -43,6 +43,7 @@
     student_contacts: 'Student Contacts',
     counselor_dashboard: 'Counselor Dashboard', // EAGLENEST_COUNSELOR_DASHBOARD_V1
     counselor_academic: 'Academic Counseling', // EAGLENEST_COUNSELOR_ACADEMIC_DASHBOARD_V1
+    academic_programming: 'Academic Programming', // EAGLENEST_ACADEMIC_PROGRAMMING_V1
     dean_dashboard: 'Dean Dashboard', // EAGLENEST_DEAN_DASHBOARD_V1
     conference_scheduler: 'Student & Family Conferences', // EAGLENEST_FAMILY_CONFERENCES_V1
     contact_review: 'Contact Correction Review',
@@ -551,6 +552,7 @@
         items: [
           { key:'counselor_dashboard', label: MODULES.counselor_dashboard || 'Counselor Dashboard', href:'./counselor_dashboard.html', description:'Counselor notes and follow-ups' },
           { key:'counselor_academic', label:MODULES.counselor_academic || 'Academic Counseling', href:'./counselor_academic.html', description:'Graduation progress, projected credits and examination planning' },
+          { key:'academic_programming', label:'Academic Programming', href:'./academic_programming.html', description:'Next-year course requests and section counts' },
           { key:'dean_dashboard', label: MODULES.dean_dashboard || 'Dean Dashboard', href:'./dean_dashboard.html', description:'Scoped behavior, attendance, incidents, MTSS and Dean follow-ups' }, // EAGLENEST_DEAN_DASHBOARD_V1
           { key:'mtss', label: MODULES.mtss || 'MTSS Case Management', href:'./mtss.html', description:'MTSS tiers, cases and interventions' },
           { key:'supervised_lunch', label: MODULES.supervised_lunch || 'Supervised Lunch', href:'./supervised_lunch.html', description:'Supervised lunch assignments' },
@@ -633,7 +635,7 @@
     // Legacy fallbacks are used only during staggered frontend/Worker deployment.
     const visibleByAccess = (it) => {
       const can = access?.can || {};
-      if(it.key==='counselor_academic'){const role=String(access?.role||'').trim().toLowerCase();if(access?.view_as?.active===true||access?.view_as?.read_only===true)return false;if(role==='super_admin'&&can.super_admin===true)return true;if(can.counselor_dashboard!==true)return false;return role==='admin'?can.counselor_admin_review===true&&can.counselor_admin_review_academic===true:can.counselor_notes===true&&can.counselor_academic===true;}
+      if(it.key==='counselor_academic'||it.key==='academic_programming'){const role=String(access?.role||'').trim().toLowerCase();if(access?.view_as?.active===true||access?.view_as?.read_only===true)return false;if(role==='super_admin'&&can.super_admin===true)return true;if(can.counselor_dashboard!==true)return false;return role==='admin'?can.counselor_admin_review===true&&can.counselor_admin_review_academic===true:can.counselor_notes===true&&can.counselor_academic===true;}
       if (Object.prototype.hasOwnProperty.call(can, it.key)) return can[it.key] === true;
       const accessKey = it.access_key || it.key; // EAGLENEST_DAILY_STUDENT_STATUS_V1
       if (accessKey !== it.key && Object.prototype.hasOwnProperty.call(can, accessKey)) return can[accessKey] === true;
