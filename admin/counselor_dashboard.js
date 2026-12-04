@@ -316,6 +316,7 @@ async function boot(){
   $('viewerMeta').textContent=`${access.email||'Staff'} • ${availableTeams().map(t=>TEAM_CONFIG[t].label).join(' + ')}${adminReview?' • ADMIN REVIEW — READ ONLY':isReadOnly()?' • read-only preview':''}`;
   $('accessBtn').hidden=!canManage();
   $('adminReviewNotice').hidden=!adminReview;
+  const academicLink=$('academicCounselingLink');if(academicLink)academicLink.hidden=isReadOnly()&&!adminReview||!(access?.role==='super_admin'&&access?.can?.super_admin===true||availableTeams().includes('academic'))||access?.view_as?.active===true||access?.view_as?.read_only===true;
   // EAGLENEST_OFFICES_PHASE1_1
   const officePanel = window.EAGLENEST_OFFICE_PANEL?.mount($('counselorOfficePanel'), {api, openStudent, readOnly:isReadOnly(), surface:'counselor_dashboard'});
   $('refreshBtn').addEventListener('click',()=>officePanel?.refresh());
