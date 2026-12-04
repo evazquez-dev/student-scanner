@@ -954,7 +954,7 @@
 
     const script=document.createElement('script');
     script.id='eaglenestPhonePickupPopupScript';
-    script.src='./phone_pickup_popup.js';
+    script.src='./phone_pickup_popup.js?v=20261204-office-arrival1';
     script.defer=true;
     document.head.appendChild(script);
   }
