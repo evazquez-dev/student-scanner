@@ -175,7 +175,8 @@ async function savePhonePickupPopupSettings(){
       }else if(!/phone_pass\.html$/i.test(location.pathname||'')&&!document.getElementById('eaglenestPhonePickupPopupScript')){
         const script=document.createElement('script');
         script.id='eaglenestPhonePickupPopupScript';
-        script.src='./office_arrival_popups.js?v=20261204-office-arrival2';
+        script.dataset.popupAccount=String(ACCESS?.email||'').trim().toLowerCase();
+        script.src='./office_arrival_popups.js?v=20261204-office-arrival2-dismiss1';
         script.defer=true;
         document.head.appendChild(script);
       }

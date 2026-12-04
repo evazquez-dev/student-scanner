@@ -5,6 +5,32 @@
   const keys=['ss_admin_session_sid_v1','admin_session_v1','teacher_att_admin_session_v1','staff_pull_admin_session_v1','phone_pass_admin_session_v1'];
   const taskKey=e=>`${e.office_id}:${e.date}:${e.visit_id}`;
   const isTask=e=>e.source==='office_arrival',isGeneral=e=>e.source==='office_general';
+  // EAGLENEST_TEACHER_PHONE_NOTIFICATION_DISMISS_V1 — personal, browser-local notification only.
+  const isLegacy=e=>!isTask(e)&&!isGeneral(e)&&['pickup','return'].includes(e.kind);
+  const account=String(document.currentScript?.dataset?.popupAccount||'').trim().toLowerCase();
+  const dismissStore=account?`eaglenest:phone-request-dismiss:v1:${account}`:'';
+  const dismissTTL=48*60*60*1000, dismissLimit=500;
+  const dismissed=new Map();
+  const legacyKey=e=>isLegacy(e)?JSON.stringify([String(e.osis||''),e.kind,String(e.requested_at||'')]):'';
+  function readDismissed(){
+    const now=Date.now();
+    if(dismissStore)try{
+      const saved=JSON.parse(localStorage.getItem(dismissStore)||'[]');
+      if(Array.isArray(saved))for(const entry of saved){
+        if(Array.isArray(entry)&&typeof entry[0]==='string'&&Number.isFinite(entry[1])&&entry[1]>now&&entry[1]<=now+dismissTTL)dismissed.set(entry[0],Math.max(dismissed.get(entry[0])||0,entry[1]));
+      }
+    }catch{}
+    for(const [key,until] of dismissed)if(until<=now)dismissed.delete(key);
+    const recent=[...dismissed].sort((a,b)=>b[1]-a[1]).slice(0,dismissLimit);
+    dismissed.clear();for(const entry of recent)dismissed.set(...entry);
+  }
+  function dismissTeacherNotification(e){
+    if(!isLegacy(e))return;
+    readDismissed();dismissed.set(legacyKey(e),Date.now()+dismissTTL);readDismissed();
+    if(dismissStore)try{localStorage.setItem(dismissStore,JSON.stringify([...dismissed]));}catch{}
+    render();
+  }
+  window.addEventListener('storage',e=>{if(dismissStore&&e.key===dismissStore&&!stopped)render();});
   const clock=iso=>{const d=new Date(iso);return Number.isFinite(d.getTime())?d.toLocaleTimeString('en-US',{timeZone:'America/New_York',hour:'numeric',minute:'2-digit'}):'';};
   const el=(tag,txt,cls)=>{const n=document.createElement(tag);if(txt!=null)n.textContent=txt;if(cls)n.className=cls;return n;};
   let timer=null,stopped=true,sequence=0,root=null,events=[],stale=true,working=new Set(),errors=new Map();
@@ -19,7 +45,8 @@
   function link(e,arrived){const a=el('a',arrived?'Open Main Office Dashboard':'Open Phone Pass');const u=new URL(arrived?'./main_office.html':'./phone_pass.html',location.href);if(arrived)u.searchParams.set('office',e.office_id);a.href=u.toString();return a;}
   function button(card,e,label,outcome,primary=false){const b=el('button',label,primary?'enPrimary':'');b.type='button';b.disabled=stale||working.has(taskKey(e));b.onclick=()=>act(e,outcome);card.append(b);}
   function render(){if(stopped)return;const r=mount(),focus=document.activeElement,focused=focus?.dataset?.actionKey,scroll=r.scrollTop;const frag=document.createDocumentFragment();
-    const legacy=events.filter(e=>!isTask(e)&&!isGeneral(e));const ordered=[...events.filter(isTask),...events.filter(isGeneral),...(/\/phone_pass\.html$/i.test(location.pathname)?[]:legacy.slice(0,1))];
+    readDismissed();
+    const legacy=events.filter(e=>isLegacy(e)&&!dismissed.has(legacyKey(e)));const ordered=[...events.filter(isTask),...events.filter(isGeneral),...(/\/phone_pass\.html$/i.test(location.pathname)?[]:legacy.slice(0,1))];
     for(const e of ordered){const card=el('article',null,'enOfficeAlert');card.dataset.kind=e.kind;const general=isGeneral(e),task=isTask(e),ret=e.kind==='return';
       card.append(el('div',general?'Main Office · New arrival':`Main Office · Phone ${ret?'return':'pickup'}`, 'enEyebrow'),el('h3',e.name||'Student'));
       if(general){card.append(el('p',[e.grade?`Grade ${e.grade}`:'','General check-in',clock(e.arrived_at)].filter(Boolean).join(' · ')),el('p','Student is in the Main Office waiting.'),el('p','No action required','enMuted'));}
@@ -32,7 +59,7 @@
         if(stale)card.append(el('p','Connection unavailable — actions paused until refreshed.','enError'));
         if(errors.has(k))card.append(el('p',errors.get(k),'enError'));card.append(link(e,true));
         for(const b of card.querySelectorAll('button'))b.dataset.actionKey=k+':'+b.textContent;
-      }else{card.append(el('p',ret?'Teacher sent student to return their phone.':'Teacher sent student to pick up their phone.'),el('div',locker(e),'enLocker'));if(e.phone_note)card.append(el('p',e.phone_note));if(legacy.length>1)card.append(el('p',`${legacy.length-1} other pending teacher requests`,'enMuted'));card.append(link(e,false));}
+      }else{card.append(el('p',ret?'Teacher sent student to return their phone.':'Teacher sent student to pick up their phone.'),el('div',locker(e),'enLocker'));if(e.phone_note)card.append(el('p',e.phone_note));if(legacy.length>1)card.append(el('p',`${legacy.length-1} other pending teacher requests`,'enMuted'));card.append(link(e,false));const dismiss=el('button','Dismiss notification');dismiss.type='button';dismiss.dataset.actionKey='dismiss:'+legacyKey(e);dismiss.onclick=()=>dismissTeacherNotification(e);card.append(dismiss);}
       frag.append(card);
     }
     r.replaceChildren(frag);r.scrollTop=scroll;if(focused){for(const b of r.querySelectorAll('button'))if(b.dataset.actionKey===focused){b.focus({preventScroll:true});break;}}
