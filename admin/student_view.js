@@ -727,7 +727,7 @@ async function loadCommunications(force = false, seq = selectionSequence){
 function setActiveTab(name, { focus = false } = {}){
   const requested = String(name || 'overview').toLowerCase();
   const button = document.querySelector(`.tab[data-tab="${CSS.escape(requested)}"]`);
-  if (!button) return;
+  if (!button || button.hidden) return;
   activeTab = requested;
   document.querySelectorAll('.tab[role="tab"]').forEach((tab) => {
     const active = tab === button;
@@ -747,7 +747,7 @@ function setActiveTab(name, { focus = false } = {}){
 }
 
 function onTabKeydown(event){
-  const tabs = [...document.querySelectorAll('.tab[role="tab"]')];
+  const tabs = [...document.querySelectorAll('.tab[role="tab"]')].filter(tab => !tab.hidden);
   const index = tabs.indexOf(event.currentTarget);
   if (index < 0) return;
   let next = null;
