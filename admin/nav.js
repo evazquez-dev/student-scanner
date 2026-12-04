@@ -599,6 +599,7 @@
           { key:'academic_data', access_key:'super_admin', label:'Academic Data Manager', href:'./academic_data.html', description:'PowerSchool academic records, historical backfill and reconciliation' },
           { key:'academic_classification', access_key:'super_admin', label:'Academic Classifications & Reconciliation', href:'./academic_classification.html', description:'Legacy imports, course and exam classification, credit review and retention' },
           { key:'academic_audit', access_key:'super_admin', label:'Academic Audit', href:'./academic_audit.html', description:'Schoolwide and individual graduation planning audits, requirements and reconciliation' },
+          { key:'seal_biliteracy', access_key:'super_admin', label:'Seal of Biliteracy', href:'./seal_biliteracy.html', description:'English and Spanish proficiency points, evidence and planning' }, // EAGLENEST_SEAL_BILITERACY_V1
           // EAGLENEST_DEVICE_MANAGEMENT_V1_NAV
           { key:'device_management', access_key:'super_admin', label:'Device Management', href:'./device_management.html', description:'Chromebook inventory, in-house repairs and permanent loaner history' },
           { key:'access_control', label: MODULES.access_control || 'Access Control', href:'./access_control.html', description:'Role policies, individual overrides, effective access and audit' }, // EAGLENEST_ACCESS_CONTROL_V1
