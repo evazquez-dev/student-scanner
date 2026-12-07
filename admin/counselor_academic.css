@@ -19,3 +19,7 @@ html[data-theme=dark]{--ca-status-good-fg:#bbf7d0;--ca-status-good-bg:#153c2d;--
 
 /* EAGLENEST_CREDIT_OUTLOOK_V1 */
 .ca-pair{grid-template-columns:minmax(0,1fr)}.ca-credit-drill summary{cursor:pointer;white-space:nowrap}.ca-credit-drill ul{margin:8px 0;padding-left:18px;min-width:220px}.ca-credit-drill li{margin:4px 0}.ca-stat strong{overflow-wrap:anywhere}
+
+/* EAGLENEST_CREDIT_CLASSIFICATION_V3 */
+.ca-classification-editor{min-width:180px;margin-top:5px}.ca-classification-editor summary{cursor:pointer;color:var(--ca-accent);font-size:12px}.ca-classification-editor form{display:grid;gap:6px;margin:8px 0}.ca-classification-editor textarea{font:inherit;color:inherit;background:var(--ca-panel);border:1px solid var(--ca-border);border-radius:7px;padding:7px;resize:vertical;min-width:160px;max-width:100%}.ca-classification-editor .ca-table{max-width:520px}.ca-classification-editor button{font-size:12px}.ca-classification-editor .ca-actions{align-items:center}
+@media print{.ca-classification-editor{display:none}}
