@@ -16,3 +16,6 @@ html[data-theme=dark]{--ca-status-good-fg:#bbf7d0;--ca-status-good-bg:#153c2d;--
 .ca-legend{display:flex;align-items:center;flex-wrap:wrap;gap:7px;margin:0 0 16px;font-size:12px;color:var(--ca-muted)}
 .ca-legend strong{margin-right:4px}.ca-table td .ca-chip+.ca-sub{margin-top:4px}.ca-bar{height:9px}
 @media print{.ca-chip,.ca-stat[class*="ca-tone-"]{-webkit-print-color-adjust:exact;print-color-adjust:exact}}
+
+/* EAGLENEST_CREDIT_OUTLOOK_V1 */
+.ca-pair{grid-template-columns:minmax(0,1fr)}.ca-credit-drill summary{cursor:pointer;white-space:nowrap}.ca-credit-drill ul{margin:8px 0;padding-left:18px;min-width:220px}.ca-credit-drill li{margin:4px 0}.ca-stat strong{overflow-wrap:anywhere}
