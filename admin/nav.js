@@ -1036,6 +1036,14 @@
         void showPsPeriodMatchingNotice(access);
         await bootPhoneLive(access);
         await bootPhonePickupPopup(access);
+        // EAGLENEST_FASC_FAMILY_ARRIVALS_V1 — authenticated staff only, no demo or View As.
+        if (!DEMO_MODE && access?.can?.conference_scheduler === true && !access?.view_as?.active && !access?.view_as?.read_only && !document.getElementById('eaglenestFascArrivalPopupScript')) {
+          const script=document.createElement('script');
+          script.id='eaglenestFascArrivalPopupScript';
+          script.src='./fasc-arrival-popups.js?v=20261207-v1';
+          script.addEventListener('load',()=>window.EagleNESTFascArrivalPopups?.start(adminFetch));
+          document.head.appendChild(script);
+        }
         return;
       }
       await sleep(500);
