@@ -25,7 +25,7 @@
     state.open=true;state.uiChanged=true;
     $('fascTabLive')?.setAttribute('aria-pressed','false');$('fascTabManage')?.setAttribute('aria-pressed','false');
     const btn=$('fascTabSupport');if(btn)btn.setAttribute('aria-pressed','true');
-    announce('Student Support desk is ready. Only authorized staff can act on cases.');
+    announce(state.familyOnly?'Family arrival desk is ready.':'Student Support desk is ready. Only authorized staff can act on cases.');
     draw();refresh().catch(e=>announce(e.message,'error'));
   }
   function leaveSupport(){if(!state.open)return;state.open=false;$('fascTabSupport')?.setAttribute('aria-pressed','false');}
@@ -50,13 +50,13 @@
         <div id="fascSupportQueue" class="fascSupportQueue"></div></section>
       <section class="card"><h2>Support conversation</h2><div id="fascSupportCase"><p class="muted">Choose a family request or check in a student.</p></div></section>
     </div>
-    <section class="card" id="fascSupportCheckin"><div class="fascSupportHead"><div><h2>Check in a family / student</h2><p class="muted small">Use verified student lookup to create a new support visit</p></div></div>
+    <section class="card" id="fascSupportCheckin"><div class="fascSupportHead"><div><h2>Check in for a support visit</h2><p class="muted small">Creates a support request, not school-entry check-in.</p></div></div>
        <div class="fascSupportFormGrid"><label>Find student<input id="fascSupportSearch" type="search" autocomplete="off" placeholder="Search name or OSIS…"></label>
         <label>Support area<select id="fascSupportCategory">${Object.entries(categories).map(([k,v])=>`<option value="${k}">${esc(v)}</option>`).join('')}</select></label>
         <label>Timing<select id="fascSupportPriority"><option value="routine">Routine</option><option value="today">Priority today</option></select></label>
         <label>Person accompanying student (optional)<input id="fascSupportFamily" maxlength="160" placeholder="Family contact name"></label></div>
        <div id="fascSupportSearchResults" class="fascSupportSearchResults"></div>
-       <div class="fascSupportFooter"><span id="fascSupportSelected" class="muted small">No student selected</span><button type="button" class="primary" id="fascSupportCreate" disabled>Check in family</button></div>
+       <div class="fascSupportFooter"><span id="fascSupportSelected" class="muted small">No student selected</span><button type="button" class="primary" id="fascSupportCreate" disabled>Create support visit</button></div>
     </section>`;
     $('fascLiveRoot').insertAdjacentElement('afterend',root);
     $('fascSupportRefresh').addEventListener('click',()=>refresh(true));
@@ -71,23 +71,28 @@
     document.querySelectorAll('#fascTabManage,#fascTabLive').forEach(b=>b.addEventListener('click',()=>state.uiChanged=true));
   }
   async function refresh(force=false){
-    if(!eventId()||state.refreshing)return;
+    if(!access?.email||state.refreshing)return;
     const requested=eventId();state.refreshing=true;
     try{
       const r=await api(`/admin/conferences/support/desk?event_id=${encodeURIComponent(requested)}`);
       if(eventId()!==requested)return;
       state.allowed=r.can_use===true;state.manageable=r.can_manage===true;state.adminSummary=r.admin_summary===true;
+      // EAGLENEST_FASC_FAMILY_ARRIVALS_V2 — office-only desk has no support-case UI.
+      const familyOnly=r.can_family_arrivals===true&&r.can_view_support===false;
+      $('fascSupportRoot').dataset.familyOnly=String(familyOnly);
+      state.familyOnly=familyOnly;state.familyArrivals=r.can_family_arrivals===true;
       state.rows=Array.isArray(r.intakes)?r.intakes:[];state.lastUpdate=new Date();
       $('fascTabSupport').hidden=!state.allowed;
       $('fascSupportEvent').textContent=`${bundle?.event?.title||'Conference'} • ${bundle?.event?.event_date||''} • ${state.lastUpdate.toLocaleTimeString([],{hour:'numeric',minute:'2-digit'})}`;
       $('fascSupportCheckin').hidden=!state.manageable;
-      if(state.allowed&&!state.uiChanged&&!state.started&&state.manageable){state.started=true;switchToSupport();}
+      const preferredView=new URL(location.href).searchParams.get('view');
+      if(state.allowed&&!state.uiChanged&&!state.started&&(preferredView==='support'||(!preferredView&&(state.manageable||(state.familyArrivals&&Array.isArray(access?.office_staff_campuses)&&access.office_staff_campuses.some(c=>String(c).trim().toLowerCase()==='high school')))))){state.started=true;switchToSupport();}
       if(state.open){if(!state.allowed){leaveSupport();window.EagleNESTFaSCLiveHub?.showLive?.();return;}draw();}
       if(force)announce('Queue refreshed.','ok');
     }catch(e){
       if(e.status===404||e.status===405){$('fascTabSupport').hidden=true;announce('Support Desk Worker routes are not deployed yet. Keep using the teacher Live Hub.','error');}
       else announce(`Support queue unavailable: ${e.message}`,'error');
-    }finally{state.refreshing=false;}
+    }finally{state.refreshing=false;if(requested!==eventId()&&access?.email)void refresh();}
   }
   function renderMetrics(){const rows=state.rows,counts=[['Waiting',rows.filter(x=>x.status==='waiting').length],['Meeting',rows.filter(x=>x.status==='in_progress').length],['Finished',rows.filter(x=>x.status==='completed').length],['Priority today',rows.filter(x=>x.priority==='today'&&!['completed','no_show'].includes(x.status)).length]];
     $('fascSupportMetrics').innerHTML=counts.map(([label,value])=>`<div class="fascSupportMetric"><strong>${value}</strong><span>${esc(label)}</span></div>`).join('');}
@@ -147,14 +152,14 @@
       await refresh(true);announce('Family checked in. A support staff member can now claim the request.','ok');
     }catch(error){announce(`Check-in not saved: ${error.message}`,'error');btn.disabled=false;}
   }
-  function onBundle(){if(!state.open||!eventId())return;if(state.prevEvent!==eventId()){
+  function onBundle(){if(!access?.email)return;if(state.prevEvent!==eventId()){
       state.prevEvent=eventId();state.selectedId='';state.rows=[];state.dirty=false;
-    }refresh().catch(error=>announce(error.message,'error'));}
+    }if(state.open||!state.allowed||state.familyOnly)refresh().catch(error=>announce(error.message,'error'));}
   function init(){if(state.checking||!$('fascLiveTabs'))return;state.checking=true;inject();
     const original=renderBundle;renderBundle=function(){original();onBundle();};
     // A support-role user can lack a teaching lane; the Worker lists active
     // conferences for authorized support staff without granting booking rights.
-    let tries=0;const boot=setInterval(()=>{tries++;if(access&&eventId()){clearInterval(boot);state.prevEvent=eventId();refresh().catch(()=>{});}else if(tries>150)clearInterval(boot);},100);
+    let tries=0;const boot=setInterval(()=>{tries++;if(access?.email){clearInterval(boot);state.prevEvent=eventId();refresh().catch(()=>{});}else if(tries>150)clearInterval(boot);},100);
     setInterval(()=>{if(!document.hidden&&state.open&&!state.dirty){refresh().catch(error=>announce(error.message,'error'));}},POLL);
   }
   // EAGLENEST_FASC_FOLLOWUPS_V4: owner-verified operational case reference only.

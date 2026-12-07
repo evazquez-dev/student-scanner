@@ -92,7 +92,7 @@ async function loadStaffOptions(){if(!isAdmin())return;const data=await api('/ad
 
 async function loadEvents(preferId=''){
   const data=await api('/admin/conferences/events');
-  window.EagleNESTFascFamilyArrivals?.refreshEvents?.(); // EAGLENEST_FASC_FAMILY_ARRIVALS_V1
+  // EAGLENEST_FASC_FAMILY_ARRIVALS_V2: arrival panels synchronize with the selected event after renderBundle.
   events=Array.isArray(data.events)?data.events:[];
   const select=$('eventSelect');select.replaceChildren();
   if(!events.length){select.appendChild(new Option(isBookingDesk()?'No active conference events':'No conference events yet',''));bundle=null;renderBundle();if(isAdmin())setStatus('No conference events yet. Create one to start reviewing the workflow.');else if(isBookingDesk())setStatus('No active conference events are available for the conference booking proxy.');return;} // EAGLENEST_CONFERENCE_OFFICE_BOOKING_DESK_V1

@@ -1,6 +1,9 @@
 /* EAGLENEST_FASC_SUPPORT_DESK_V3 — theme-aware day-of-conferences support workspace */
 body[data-fasc-live-mode="support"] #app>:not(.pageHead):not(#fascLiveTabs):not(#fascSupportRoot){display:none!important}
 body:not([data-fasc-live-mode="support"]) #fascSupportRoot{display:none!important}
+/* EAGLENEST_FASC_FAMILY_ARRIVALS_V2 */
+#fascSupportRoot[data-family-only="true"] > :not(#familyArrivalDeskPanel){display:none!important}
+#familyArrivalDeskPanel[hidden],#familyArrivalWatchPanel[hidden]{display:none!important}
 #fascTabSupport[hidden]{display:none!important}
 #fascTabSupport[aria-pressed="true"]{border-color:var(--accent);background:var(--accent);color:#fff}
 .fascSupportRoot{display:grid;gap:16px}
