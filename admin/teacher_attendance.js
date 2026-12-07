@@ -1715,11 +1715,16 @@ function renderPhysicalRoomContext(){
 // EAGLENEST_TEACHER_ATT_SCHEDULE_SCOPED_V1
 // Only show groups with at least one student in the selected local period.
 // Advisory and lunch keep their existing advisor-label -> physical-room behavior.
-function attendanceRoomChoicesForPeriod(opts, pKey) {
+// EAGLENEST_TEACHER_ATT_CUSTOM_PERIOD_CASE_V1
+function attendanceRoomChoicesForPeriod(opts, periodLocal) {
+  // The Worker keys physical-room rosters by the exact bell period ID.
+  // Uppercase only when classifying special advisory/lunch periods.
+  const rawPeriod = String(periodLocal || '').trim();
+  const pKey = periodKey(rawPeriod);
   if (isLunchAdvisorUiPeriod(pKey)) return opts?.lunch_advisors_by_period?.[pKey] || [];
   if (isAdvisorPeriod(pKey)) return opts?.advisors_by_period?.[pKey] || [];
   const byPeriod = opts?.rooms_by_period;
-  if (Array.isArray(byPeriod?.[pKey])) return byPeriod[pKey];
+  if (Array.isArray(byPeriod?.[rawPeriod])) return byPeriod[rawPeriod];
   // Demo fixtures may predate the new Worker response shape.
   if (DEMO_MODE) return opts?.rooms || [];
   // Fail closed: don't restore the ALL rooms list if the Worker is outdated.
@@ -1734,7 +1739,7 @@ function applyRoomDropdownFromOpts(opts, preferredRoom = ''){
   const lunchUi = isLunchAdvisorUiPeriod(pKey);
   const advisorMode = lunchUi || isAdvisorPeriod(pKey);
 
-  const items = attendanceRoomChoicesForPeriod(opts, pKey);
+  const items = attendanceRoomChoicesForPeriod(opts, period);
 
   if (roomLabelEl) roomLabelEl.textContent = advisorMode ? 'Advisor' : 'Room';
 
@@ -4549,7 +4554,7 @@ function syncPeriodOptionStates(opts){
   }
   // A new schedule/day can also change the room roster while the tab stays open.
   if (PAGE_MODE === 'class' && roomInput) {
-    const expected = attendanceRoomChoicesForPeriod(opts, periodKey(periodInput.value)).map(String);
+    const expected = attendanceRoomChoicesForPeriod(opts, periodInput.value).map(String);
     const shown = Array.from(roomInput.options || []).map((opt) => String(opt.value || '')).filter(Boolean);
     if (changed || expected.length !== shown.length || expected.some((r, i) => r !== shown[i])) {
       applyRoomDropdownFromOpts(opts, String(roomInput.value || '').trim());
