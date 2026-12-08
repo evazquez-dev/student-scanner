@@ -106,10 +106,57 @@
       </section>`;
   }
   function renderCarts(){
-    $('dmPane').innerHTML=`<section class="dmPanel"><div class="dmRowHeading"><div><h2 class="dmTitle">ChromeCarts</h2><p class="dmSmall dmMuted">Cart membership is a home assignment. No teacher scanning required.</p></div>${button('create-cart','+ Add cart')}</div>
+    $('dmPane').innerHTML=`<section class="dmPanel"><div class="dmRowHeading"><div><h2 class="dmTitle">ChromeCarts</h2><p class="dmSmall dmMuted">Cart membership is a home assignment. No teacher scanning required.</p></div><div class="dmDetailActions">${button('create-cart','+ Add cart')}${button('cart-history-bulk','Bulk register historical devices')}</div></div>
+      <div id="dmCartHistorySummary" class="dmHint">Loading historical ChromeCart registry…</div>
       ${state.carts.length?`<div class="dmCards">${state.carts.map(c=>`<article class="dmMiniCard"><h3>${h(c.code)}</h3><p>${h(c.label||'Chromebook Cart')}</p><p class="dmMuted dmSmall">${h(c.campus)} · ${h(c.room)} · ${h(c.device_count)} devices / ${h(c.capacity||'unspecified')} slots</p><p>${c.flagged_count?statusBadge('needs_repair')+' '+h(c.flagged_count)+' attention needed':'No flagged devices'}</p><div class="dmDetailActions">${button('cart','Edit cart',c.id)}${button('cart-devices','Show devices',c.id)}</div></article>`).join('')}</div>`:empty('No carts registered yet. Add a cart and then link devices to it.')}
       </section>`;
+    const summary=$('dmCartHistorySummary');
+    api('/admin/device-management/chromecart-history/summary').then(result=>{if(summary.isConnected)summary.textContent=`${result.total} unique historical ChromeCart devices · `+(result.carts||[]).map(c=>`${c.cart_code}: ${c.total}`).join(' · ');}).catch(e=>{if(summary.isConnected)summary.textContent='History unavailable: '+(e.message||String(e));});
   }
+  // EAGLENEST_CHROMECART_HISTORY_V1
+  function parseCartHistory(raw,defaultCart,defaultSource){
+    // Simple unquoted comma/tab separated data; one serial per line also works.
+    // Reject quoted CSV rather than silently misinterpreting escaped delimiters.
+    const lines=String(raw||'').replace(/^\uFEFF/,'').split(/\r?\n/).map(x=>x.trim()).filter(Boolean);
+    if(lines.some(x=>x.includes('"')))throw new Error('Use unquoted CSV or paste tab-separated cells.');
+    if(/^(serial_number|serial)(,|\t|$)/i.test(lines[0]||''))lines.shift();
+    return lines.map((line,i)=>{
+      const parts=line.split(line.includes('\t')?'\t':',').map(x=>x.trim());
+      if(parts.length>4)throw new Error('Too many columns on row '+(i+1));
+      return {serial_number:parts[0],cart_code:parts[1]||defaultCart,slot:parts[2]||'',source:parts[3]||defaultSource};
+    });
+  }
+  function openCartHistoryBulk(){
+    $('dmDialogContent').innerHTML=`<div class="dmDialogHeader"><h2>Bulk register historical ChromeCart devices</h2><button type="button" class="dmButton" data-action="close-dialog">Close</button></div>
+      <p class="dmSmall dmMuted">Historical only: no current cart homes, device registration, or student assignments are changed. Serial numbers can be unknown to EagleNEST.</p>
+      <form id="dmCartHistoryForm" class="dmForm"><label>Default historical cart (for serial-only lists)<input class="dmInput" id="dmCartHistoryCart" placeholder="Cart A"></label>
+      <label>Default source<input class="dmInput" id="dmCartHistorySource" value="Manual historical registration"></label>
+      <label>CSV file (optional)<input type="file" id="dmCartHistoryFile" accept=".csv,.tsv,.txt"></label>
+      <label>Serials or CSV: serial_number,cart,slot,source<textarea id="dmCartHistoryText" class="dmInput" rows="10" placeholder="SERIAL001,Cart A,1,SY2026-27"></textarea></label>
+      <div class="dmDetailActions"><button class="dmButton" type="submit">Preview</button><button id="dmCartHistoryCommit" class="dmButton dmPrimary" type="button" disabled>Register history</button></div>
+      <div id="dmCartHistoryStatus" role="status" class="dmSmall"></div><div id="dmCartHistoryPreview" class="dmTableWrap"></div></form>`;
+    $('dmDialog').showModal();
+    const form=$('dmCartHistoryForm'),status=$('dmCartHistoryStatus'),preview=$('dmCartHistoryPreview'),commit=$('dmCartHistoryCommit');
+    let confirmed=null,version=0,busy=false;
+    const invalidate=()=>{version++;confirmed=null;commit.disabled=true;preview.textContent='';status.textContent='Preview before registering.';};
+    form.addEventListener('input',invalidate);
+    $('dmCartHistoryFile').onchange=async e=>{const file=e.target.files?.[0];if(!file)return;invalidate();const v=version;try{if(file.size>500000)throw new Error('File is too large. Use batches of up to 1,000 rows.');const raw=await file.text();if(form.isConnected&&v===version){$('dmCartHistoryText').value=raw;invalidate();}}catch(error){if(form.isConnected)status.textContent=error.message||String(error);}};
+    form.onsubmit=async e=>{e.preventDefault();if(busy)return;invalidate();const v=version;busy=true;
+      try{const rows=parseCartHistory($('dmCartHistoryText').value,$('dmCartHistoryCart').value.trim(),$('dmCartHistorySource').value.trim());
+        const result=await api('/admin/device-management/chromecart-history/bulk','POST',{mode:'preview',rows});
+        if(!form.isConnected||v!==version)return;
+        status.textContent=`${result.total} unique membership records · ${result.new_count} new · ${result.total-result.new_count} already recorded.`;
+        preview.innerHTML=`<table class="dmTable"><thead><tr><th>Serial</th><th>Historical cart</th><th>Slot</th><th>Source</th><th>Result</th></tr></thead><tbody>${result.rows.map(r=>`<tr><td>${h(r.serial_number)}</td><td>${h(r.cart_code)}</td><td>${h(r.slot||'—')}</td><td>${h(r.source)}</td><td>${r.already_recorded?'Already recorded':'New evidence'}</td></tr>`).join('')}</tbody></table>`;
+        confirmed=result.rows;commit.disabled=!result.new_count||technologyReadOnly;
+      }catch(error){if(form.isConnected&&v===version)status.textContent=error.message||String(error);}finally{busy=false;}
+    };
+    commit.onclick=async()=>{if(!confirmed||busy||technologyReadOnly)return;busy=true;commit.disabled=true;const rows=confirmed;const controls=[...form.querySelectorAll('input,textarea,button')];controls.forEach(x=>x.disabled=true);
+      try{const result=await api('/admin/device-management/chromecart-history/bulk','POST',{mode:'commit',rows});if(!form.isConnected)return;$('dmDialog').close();message(`${result.inserted} historical cart memberships registered. Current assignments unchanged.`);await load();}
+      catch(error){if(form.isConnected)status.textContent=error.message||String(error);}finally{busy=false;controls.forEach(x=>x.disabled=false);commit.disabled=true;confirmed=null;}
+    };
+  }
+  function cartHistoryLabel(d){return (d.chromecart_history||[]).length?'Historical ChromeCart · '+[...new Set(d.chromecart_history.map(r=>r.cart_code+(r.slot?' / '+r.slot:'')))].join(', '):'No known ChromeCart history';}
+  function cartHistoryProfile(d){const records=d.chromecart_history||[];return `<h3 class="dmSub">ChromeCart history</h3>${records.length?records.map(r=>`<div class="dmEvent"><b>${h(r.cart_code)}${r.slot?' · Slot '+h(r.slot):''}</b><div class="dmSmall dmMuted">${h(r.source)} · Recorded ${h(nice(r.recorded_at))}</div></div>`).join(''):empty('No known ChromeCart history.')}<p class="dmSmall dmMuted">Historical evidence is independent of the current home or assignment.</p>`;}
   async function showStudent(osis){
     state.selectedStudent=osis;state.student=null;setTab('students');
     if(!/^\d{9}$/.test(osis))return;
@@ -239,6 +286,7 @@
       <p class="dmSmall">Last confirmed location: ${h(d.last_known_location||'Not confirmed')} ${d.location_confirmed_at?'(updated '+h(nice(d.location_confirmed_at))+')':''}</p>
       <div class="dmDetailActions">${button('edit-device','Edit details',d.id)}${!ongoing?button('new-ticket','Report issue',d.id):button('ticket','Open issue',ongoing.id)}${!active&&['available','needs_repair','under_repair'].includes(d.operational_status)&&!d.home_station_id?button('issue','Assign student',d.id):''}${button('note','Add note',d.id)}${active?button('borrow-log','Log borrowing',d.id):''}</div>
       <h3 class="dmSub">Google Admin reference</h3>
+      ${cartHistoryProfile(d)}
       <div class="dmDetailActions">${googleAdminDeviceLink(d.serial_number||googleInfo?.device?.serial_number)}</div>
       ${googleInfo.linked?`<div class="dmHint"><b>${h(googleInfo.device.model||'ChromeOS device')}</b> · ${h(googleInfo.device.google_status)}
       <p>Serial: ${h(googleInfo.device.serial_number)} · Google asset: ${h(googleInfo.device.asset_tag||'—')}</p>
@@ -413,6 +461,7 @@
           <div class="dmSmall">Serial: <b>${h(d.serial_number)}</b> · Asset: ${h(d.asset_tag||'—')}</div>
           <div class="dmMuted dmSmall">${h(d.org_unit_path||'No OU')} · Last sync: ${h(d.last_sync||'Unknown')}</div>
           ${d.annotated_user?`<div class="dmMuted dmSmall">Google annotated user: ${h(d.annotated_user)} (not a confirmed assignment)</div>`:''}
+          <div class="dmSmall dmMuted">${h(cartHistoryLabel(d))}</div>
           ${d.local_device_id?'<div class="dmSmall">Already in EagleNEST inventory</div>':''}
            ${googleAdminDeviceLink(d.serial_number)}
           </div><button type="button" class="dmButton dmSmall" data-google-pick="${index}">${d.local_device_id?'Select existing':'Import & select'}</button></div>`).join('');
@@ -460,12 +509,16 @@
         `Searching all recent users… ${googleRecentScanned} records checked · ${googleResults.length} matches so far for ${matchingLabel}.`:
         googleResults.length?`${googleResults.length} Google-managed Chromebook(s) found for ${matchingLabel} · ${googleRecentScanned} records checked.`:
         `No Chromebooks found with ${matchingLabel} in the reported recent-user lists (${googleRecentScanned} records checked).`;
+      googleResults.sort((a,b)=>Number(Boolean(a.chromecart_history?.length))-Number(Boolean(b.chromecart_history?.length)));
       $('dmGoogleMatches').innerHTML=googleResults.map((d,index)=>{
+        const known=Boolean(d.chromecart_history?.length);
+        const heading=index===0||known!==Boolean(googleResults[index-1].chromecart_history?.length)?`<h3 class="dmSub">${known?'Known ChromeCart devices':'No known ChromeCart history'}</h3>`:'';
         const rank=d.recent_user_rank===1?'Most recent recorded user':
           d.recent_user_rank>1?`Recent user #${d.recent_user_rank}`:'Recent-user match (position unavailable)';
-        return `<div class="dmGoogleMatch">
+        return `${heading}<div class="dmGoogleMatch">
           <div><strong>${h(d.model||'ChromeOS device')}</strong> ${statusBadge(String(d.google_status||'').toLowerCase())}
           <div class="dmSmall">Serial: <b>${h(d.serial_number)}</b> · Asset: ${h(d.asset_tag||'—')}</div>
+          <div class="dmSmall dmMuted">${h(known?'Historical ChromeCart · '+[...new Set(d.chromecart_history.map(r=>r.cart_code+(r.slot?' / '+r.slot:'')))].join(', '):'No known ChromeCart history')}</div>
           <div class="dmSmall">${h(rank)}${d.most_recent_user?' · Most recent: '+h(d.most_recent_student_name?`${d.most_recent_student_name} (${d.most_recent_user})`:d.most_recent_user):''}</div>
           <div class="dmSmall dmMuted">${h(d.org_unit_path||'No OU')} · Google policy last sync: ${h(d.last_sync||'Unknown')}</div>
           <div class="dmSmall">${d.local_device_id?'Registered in EagleNEST':'Google-managed; not yet registered in EagleNEST'}</div>
@@ -586,6 +639,7 @@
       if(action==='create-station')return stationForm();
       if(action==='station'){const st=state.stations.find(s=>s.id===id);if(!st)throw new Error('Station not found. Refresh and retry.');if($('dmDialog').open)$('dmDialog').close();return stationForm(st)}
       if(action==='station-devices'){const data=await api('/admin/device-management/devices?limit=150&station_id='+encodeURIComponent(id));state.deviceQuery='';setTab('inventory');state.deviceStatus='';const st=state.stations.find(x=>x.id===id);const rows=data.devices||[];$('dmDeviceSearch').value=st?.label||'';$('dmInventoryRows').innerHTML=rows.length?`<div class="dmCards">${rows.map(d=>`<div class="dmMiniCard"><b>${h(deviceName(d))}</b><p>${statusBadge(d.operational_status)}</p>${button('device','View device',d.id)}</div>`).join('')}</div>`:empty('This station has no registered devices.');return;}
+      if(action==='cart-history-bulk')return openCartHistoryBulk();
       if(action==='create-cart')return cartForm();
       if(action==='cart')return cartForm(state.carts.find(c=>c.id===id));
       if(action==='cart-devices'){const data=await api('/admin/device-management/devices?limit=150&cart_id='+encodeURIComponent(id));state.deviceQuery='';setTab('inventory');state.deviceStatus='';const c=state.carts.find(x=>x.id===id);const rows=data.devices||[];$('dmDeviceSearch').value=c?.code||'';$('dmInventoryRows').innerHTML=rows.length?`<div class="dmCards">${rows.map(d=>`<div class="dmMiniCard"><b>${h(deviceName(d))}</b><p>${statusBadge(d.operational_status)}</p>${button('device','View device',d.id)}</div>`).join('')}</div>`:empty('This cart has no registered devices.');return;}
