@@ -21,7 +21,7 @@ const deskActions = page.match(/if\(isBookingDesk\(\)\)return `([^`]+)`;/)?.[1];
 assert.ok(deskActions, 'booking desk action template exists');
 assert.match(deskActions, /data-book-action="reschedule"[^>]*>Reschedule<\/button>/);
 assert.match(deskActions, /data-book-action="cancelled"[^>]*>Cancel<\/button>/);
-assert.doesNotMatch(deskActions, /data-book-action="(?:complete|no_show)"/);
+assert.doesNotMatch(deskActions, /data-book-action="(?:complete|no_show|undo_completion)"/);
 assert.match(page, /if\(action==='reschedule'\)/);
 assert.match(page, /EagleNESTFaSCReschedule\.open\(/);
 assert.match(page, /canViewAllLanes\(\).*staff_email/s);
@@ -46,11 +46,24 @@ assert.match(route, /conference_booking_desk_cancel_only/);
 // EAGLENEST_FASC_V7_TEST_FIX: office can cancel OR restore an actual no-show;
 // it must not gain permission to complete, mark no-show, or modify unrelated statuses.
 assert.match(route, /gtlStatusGrant = gtlBookingProxy && \(await assertGtlConferenceBookingStatus\(/);
-assert.match(route, /if \(\(bookingProxy \|\| gtlStatusGrant\) && !\['cancelled','reopen'\]\.includes\(String\(body\?\.status \|\| ''\)\)\)/);
+// EAGLENEST_FASC_UNDO_COMPLETION_V1_TEST_FIX: preserve the booking-only guard and
+// verify that completion corrections cannot inherit office/GTL booking privileges.
+assert.match(route, /const undoCompletion = String\(body\?\.status \|\| ''\) === 'undo_completion';/);
+assert.match(route, /if \(undoCompletion && bookingProxy && !isAdmin\) return jsonUsingBaseHeaders\(accessResponse, \{ ok:false, error:'conference_undo_booking_proxy_forbidden' \}, 403\);/);
+assert.match(route, /if \(!undoCompletion && \(bookingProxy \|\| gtlStatusGrant\) && !\['cancelled','reopen'\]\.includes\(String\(body\?\.status \|\| ''\)\)\)/);
+assert.match(route, /isAdmin \|\| \(!undoCompletion && \(bookingProxy \|\| gtlStatusGrant\)\),\s*body\?\.expected_updated_at_iso/);
+assert.match(route, /result\.completion_undone \? 'conference_booking_completion_undone'/);
 const bookingService = read('cf-redcake/red-cake-77d5/src/services/family-conferences.js');
 assert.match(bookingService, /if \(nextStatus === 'reopen'\)/);
 assert.match(bookingService, /booking\.status !== 'no_show'/);
 assert.match(bookingService, /conference_reopen_slot_no_longer_reserved/);
+assert.match(bookingService, /if \(nextStatus === 'undo_completion'\)/);
+assert.match(bookingService, /booking\.status !== 'completed'/);
+assert.match(bookingService, /conference_undo_stale_refresh/);
+assert.match(bookingService, /conference_undo_conflict_refresh/);
+const undoUi = page.match(/function canUndoConferenceCompletion\(b\)\{([\s\S]*?)\n\}/)?.[1];
+assert.ok(undoUi, 'completion undo permission helper exists');
+assert.match(undoUi, /if\(access\?\.can\?\.conference_booking_proxy===true\)return false;/);
 assert.match(route, /studentLookupBookingProxy/);
 assert.match(route, /validateStudentConferenceAdvisorSlot/);
 

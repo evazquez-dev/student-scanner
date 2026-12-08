@@ -181,7 +181,23 @@ async function createBooking(){
   finally{updateBookButton();}
 }
 
+// EAGLENEST_FASC_UNDO_COMPLETION_V1: correction privileges are separate from booking proxy grants.
+function canUndoConferenceCompletion(b){
+  if(!b||b.status!=='completed'||bundle?.event?.status!=='active'||bundle?.viewer?.report_only===true)return false;
+  if(isAdmin())return true;
+  if(access?.can?.conference_booking_proxy===true)return false;
+  const email=String(access?.email||'').toLowerCase(),lane=String(b.staff_email||'').toLowerCase();
+  if(email&&email===lane)return true;
+  const row=(bundle?.requirement?.students||[]).find(r=>String(r.student_number)===String(b.student_number));
+  const owners=(row?.advisor_owners||[]).map(o=>String(o.email||'').toLowerCase());
+  if(owners.includes(email)&&owners.includes(lane))return true;
+  const slot=(bundle?.slots||[]).find(s=>s.slot_id===b.slot_id);
+  if(!slot?.start_iso)return false;
+  const local=new Intl.DateTimeFormat('en-GB',{timeZone:bundle?.event?.timezone||'America/New_York',hour:'2-digit',minute:'2-digit',hour12:false}).format(new Date(slot.start_iso));
+  return (bundle?.viewer?.coverage_lanes||[]).some(c=>String(c.advisor_email||'').toLowerCase()===lane&&local>=c.start_time&&local<c.end_time);
+}
 function bookingActionButtons(b){ // EAGLENEST_FASC_REOPEN_NO_SHOW_V7
+  if(b.status==='completed')return canUndoConferenceCompletion(b)?`<div class="toolbar" style="justify-content:flex-start"><button type="button" data-book-action="undo_completion" data-id="${esc(b.booking_id)}">Undo completion</button></div>`:'';
   // Return the *same* no-show booking to scheduled; never create a second slot.
   if(b.status==='no_show')return `<div class="toolbar" style="justify-content:flex-start"><button type="button" class="primary" data-book-action="reopen" data-id="${esc(b.booking_id)}">Reopen — arrived late</button></div>`;
   if(b.status!=='scheduled')return '';if(isBookingDesk())return `<div class="toolbar" style="justify-content:flex-start"><button type="button" data-book-action="calendar" data-id="${esc(b.booking_id)}">Calendar</button><button type="button" data-book-action="reschedule" data-id="${esc(b.booking_id)}">Reschedule</button><button class="danger" type="button" data-book-action="cancelled" data-id="${esc(b.booking_id)}">Cancel</button></div>`;return `<div class="toolbar" style="justify-content:flex-start"><button type="button" data-book-action="calendar" data-id="${esc(b.booking_id)}">Calendar</button><button type="button" data-book-action="complete" data-id="${esc(b.booking_id)}">Complete</button><button type="button" data-book-action="no_show" data-id="${esc(b.booking_id)}">No show</button><button type="button" data-book-action="reschedule" data-id="${esc(b.booking_id)}">Reschedule</button><button class="danger" type="button" data-book-action="cancelled" data-id="${esc(b.booking_id)}">Cancel</button></div>`;} // EAGLENEST_CONFERENCE_OFFICE_BOOKING_DESK_V1
@@ -193,7 +209,15 @@ function renderBookings(){
   body.querySelectorAll('[data-book-action]').forEach((btn)=>btn.addEventListener('click',()=>handleBookingAction(btn.dataset.id,btn.dataset.bookAction)));
 }
 function calendarUrl(booking){const slot=bundle?.slots?.find((s)=>s.slot_id===booking.slot_id);if(!slot)return '';const stamp=(iso)=>new Date(iso).toISOString().replace(/[-:]/g,'').replace(/\.\d{3}Z$/,'Z');const u=new URL('https://calendar.google.com/calendar/render');u.searchParams.set('action','TEMPLATE');u.searchParams.set('text',`Student & Family Conference — ${booking.student_name}`);u.searchParams.set('dates',`${stamp(slot.start_iso)}/${stamp(slot.end_iso)}`);u.searchParams.set('details',`Student: ${booking.student_name}\nFamily contact: ${booking.family_contact_name||'Not specified'}\nScheduled through EagleNEST.`);const loc=fascCoverageForSlot(slot)?.location||staffLocation(booking.staff_email);if(loc)u.searchParams.set('location',loc);u.searchParams.set('ctz','America/New_York');return u.toString();}
-async function handleBookingAction(id,action){const booking=bundle?.bookings?.find((b)=>b.booking_id===id);if(!booking)return;if(action==='reschedule'){ // EAGLENEST_FASC_RESCHEDULE_V1
+async function handleBookingAction(id,action){const booking=bundle?.bookings?.find((b)=>b.booking_id===id);if(!booking)return;if(action==='undo_completion'){
+    if(!canUndoConferenceCompletion(booking)||!confirm(`Undo completion for ${booking.student_name}? The original appointment will be restored. Any saved communications and notes will remain.`))return;
+    const eventId=bundle.event.event_id;
+    const buttons=[...$('bookingBody').querySelectorAll('[data-book-action="undo_completion"]')].filter(x=>x.dataset.id===id);
+    buttons.forEach(x=>x.disabled=true);
+    try{await api('/admin/conferences/booking/status',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({booking_id:id,status:'undo_completion',expected_updated_at_iso:booking.updated_at_iso})});if(currentEventId()===eventId)await loadBundle(eventId);setStatus('Completion undone — original appointment restored.','good');}
+    catch(e){setStatus(`Could not undo completion: ${e.message}. Refresh and check for a new booking before retrying.`,'error');}
+    finally{buttons.forEach(x=>x.disabled=false);}return;
+  }if(action==='reschedule'){ // EAGLENEST_FASC_RESCHEDULE_V1
     try{await window.EagleNESTFaSCReschedule.open({bookingId:id,api,onSaved:async()=>{await loadBundle(bundle.event.event_id);setStatus('Conference rescheduled.','good');}});}catch(e){setStatus(`Could not open rescheduling: ${e.message}`,'error');}return;
   }if(action==='calendar'){const url=calendarUrl(booking);if(url)window.open(url,'_blank','noopener');return;}const label=action==='reopen'?'reopen this no-show because the family arrived late':action==='cancelled'?'cancel':action==='no_show'?'mark no show':'mark complete';if(!confirm(`${label} for ${booking.student_name}?`))return;try{await api('/admin/conferences/booking/status',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({booking_id:id,status:action==='complete'?'completed':action})});await loadBundle(bundle.event.event_id);setStatus(action==='reopen'?'No-show reopened — the family can be seen now.':`Conference booking updated: ${action}.`,'good');}catch(e){setStatus(`Could not update booking: ${e.message}`,'error');}}
 
