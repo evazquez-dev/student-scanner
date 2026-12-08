@@ -876,6 +876,7 @@
     logoutBtn.type = 'button';
     logoutBtn.textContent = 'Logout';
     logoutBtn.addEventListener('click', async () => {
+      window.EagleNESTStandardOfficePopups?.stop();
       if (!DEMO_MODE) {
         try { await adminFetch('/admin/session/logout', { method: 'POST' }); } catch {}
       }
@@ -942,6 +943,18 @@
     script.id = 'eaglenestPhoneLiveScript';
     script.src = './phone_live.js';
     script.defer = true;
+    document.head.appendChild(script);
+  }
+
+  // EAGLENEST_STANDARD_OFFICE_POPUPS_V1 — independent of Main Office / Phone Pass preferences.
+  function bootStandardOfficePopup(access){
+    if(DEMO_MODE||!access?.can?.standard_office_popup||access?.view_as?.active||access?.view_as?.read_only||!access.email)return;
+    if(/\/(?:offices|esas|visitor_desk|office_kiosk)\.html$/i.test(location.pathname||''))return;
+    if(document.getElementById('eaglenestStandardOfficePopupScript'))return;
+    const script=document.createElement('script');
+    script.id='eaglenestStandardOfficePopupScript';
+    script.src='./standard_office_popups.js?v=20261208-v1';
+    script.addEventListener('load',()=>window.EagleNESTStandardOfficePopups?.start(adminFetch,{account:access.email}));
     document.head.appendChild(script);
   }
 
@@ -1024,17 +1037,20 @@
         access.can.nurse_dashboard = !DEMO_MODE && access.can.nurse_dashboard===true && access.view_as?.active!==true;
         access.can.offices = false;
         access.can.main_office = false;
+        access.can.standard_office_popup = false;
         if (!DEMO_MODE) {
           try {
             const r = await adminFetch('/admin/offices/catalog', {method:'GET'});
             const j = await r.json().catch(()=>null);
             access.can.offices = r.ok && j?.can_access === true;
             access.can.main_office = r.ok && j?.can_main_office === true;
+            access.can.standard_office_popup = r.ok && Array.isArray(j?.offices) && j.offices.some(o=>o.active===true&&o.assigned===true&&o.profile==='standard');
           } catch {}
         }
         mountNav(access);
         void showPsPeriodMatchingNotice(access);
         await bootPhoneLive(access);
+        bootStandardOfficePopup(access);
         await bootPhonePickupPopup(access);
         // EAGLENEST_FASC_FAMILY_ARRIVALS_V1 — authenticated staff only, no demo or View As.
         if (!DEMO_MODE && access?.can?.conference_scheduler === true && !access?.view_as?.active && !access?.view_as?.read_only && !document.getElementById('eaglenestFascArrivalPopupScript')) {
