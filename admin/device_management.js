@@ -302,6 +302,9 @@
   let googleLookupMode = 'serial';
   let googleActiveEmail = '';
   let googleEmailNextToken = '';
+  // EAGLENEST_GOOGLE_ALL_RECENT_USERS_V1
+  let googleRecentScanned = 0;
+  let googleRecentSeenCursors = new Set();
   // EAGLENEST_GOOGLE_ROSTER_RECENT_USER_MATCH_V1
   // Existing Sys Admin roster lookup already searches name, OSIS and email.
   // Return only suggestions here; never download the entire student roster.
@@ -347,6 +350,8 @@
   }
   function googleDialog() { return $('dmGoogleDialog'); }
   async function openGoogleLookup(){
+    const openSeq=++googleRequestSeq;
+    googleRecentScanned=0;googleRecentSeenCursors=new Set();
     googleReturnToTicket=Boolean($('dmDialog').open && $('dmForm')?.dataset.save==='ticket_create');
     googleResults=[];googleLookupMode='serial';googleActiveEmail='';googleEmailNextToken='';
     googleStudentMatches=[];++googleStudentSearchSeq;
@@ -362,7 +367,7 @@
       <div class="dmInline" style="margin-top:12px;align-items:center;flex-wrap:wrap">
         <input id="dmGoogleRecentEmail" class="dmInput" type="email" aria-label="Student school email, recent Chromebook users" placeholder="Student email (recent users)" autocomplete="off">
         <button type="button" id="dmGoogleRecentSearch" class="dmButton">Find devices by email</button></div>
-      <p class="dmSmall dmMuted">Recent-user results are Google login history, not verified ownership. Last sync is not a login time.</p>
+      <p class="dmSmall dmMuted">Search checks all recent-user positions reported by Google, not just the most recent user. Results are not verified ownership. Last sync is not a login time.</p>
       <p id="dmGoogleStatus" class="dmMuted dmSmall" role="status">Checking connection…</p><div id="dmGoogleMatches"></div>
       <div class="dmDetailActions"><button type="button" id="dmGoogleLoadMore" class="dmButton dmSmall" hidden>Load more matches</button></div>
       <div class="dmDetailActions"><button type="button" class="dmButton dmSmall" data-google-manual>Register a device manually</button></div>`;
@@ -378,11 +383,11 @@
     $('dmGoogleSerial').focus();
     try{
       const status=await api('/admin/device-management/google/status');
-      if(!googleDialog().open)return;
+      if(openSeq!==googleRequestSeq||!googleDialog().open)return;
       $('dmGoogleStatus').textContent=status.configured?
         'Cloudflare credentials configured. Search to verify Google authorization.':
         'Google credentials not yet configured in Cloudflare. See the overlay README for setup.';
-    }catch(e){if(googleDialog().open)$('dmGoogleStatus').textContent=e.message||String(e);}
+    }catch(e){if(openSeq===googleRequestSeq&&googleDialog().open)$('dmGoogleStatus').textContent=e.message||String(e);}
   }
   async function googleSearch(){
     const serial=$('dmGoogleSerial')?.value.trim()||'';
@@ -391,6 +396,8 @@
     }
     const seq=++googleRequestSeq;
     googleLookupMode='serial';googleEmailNextToken='';$('dmGoogleLoadMore').hidden=true;
+    $('dmGoogleRecentSearch').disabled=false;
+    $('dmGoogleLoadMore').disabled=false;
     $('dmGoogleSearch').disabled=true;
     $('dmGoogleStatus').textContent='Searching Google Admin…';
     $('dmGoogleMatches').textContent='';
@@ -413,8 +420,8 @@
     finally{if(seq===googleRequestSeq&&$('dmGoogleSearch'))$('dmGoogleSearch').disabled=false;}
   }
   // EAGLENEST_GOOGLE_RECENT_USER_SEARCH_V1
-  // Email searches use Google's own recent_user filter. The snapshot does not
-  // contain this history, and "Last sync" is NOT a login timestamp.
+  // Automatically scan every Google page, even pages with zero matches.
+  // Keep login history out of the reference cache and D1.
   async function googleSearchRecentUser(append=false){
     const email=String($('dmGoogleRecentEmail')?.value||'').trim().toLowerCase();
     if(!/^[a-z0-9._%+-]+@[a-z0-9.-]+\.[a-z]{2,}$/i.test(email)||email.length>254){
@@ -422,24 +429,37 @@
     }
     if(append && (!googleEmailNextToken||googleLookupMode!=='recent'||email!==googleActiveEmail))return;
     const seq=++googleRequestSeq;
-    const cursor=append?googleEmailNextToken:'';
-    if(!append){googleResults=[];googleEmailNextToken='';$('dmGoogleMatches').textContent='';}
+    let cursor=append?googleEmailNextToken:'';
+    if(!append){
+      googleResults=[];googleEmailNextToken='';googleRecentScanned=0;
+      googleRecentSeenCursors=new Set();$('dmGoogleMatches').textContent='';
+    }
     googleLookupMode='recent';googleActiveEmail=email;
+    $('dmGoogleSearch').disabled=false;
     $('dmGoogleRecentSearch').disabled=true;
     $('dmGoogleLoadMore').disabled=true;
-    $('dmGoogleStatus').textContent=append?'Loading more Google matches…':'Searching recent sign-ins across managed Chromebooks…';
+    $('dmGoogleLoadMore').hidden=true;
+    $('dmGoogleStatus').textContent=append?'Continuing Google search…':'Searching all reported recent users across managed Chromebooks…';
     try{
+      const existing=new Set(googleResults.map(d=>d.google_device_id));
+      do {
       const qs=new URLSearchParams({email});if(cursor)qs.set('page_token',cursor);
       const found=await api('/admin/device-management/google/recent-user?'+qs);
       if(seq!==googleRequestSeq||!googleDialog().open)return;
-      const existing=new Set(googleResults.map(d=>d.google_device_id));
+      const next=String(found.next_page_token||'');
+      if(next && (next===cursor||googleRecentSeenCursors.has(next))) {
+        googleEmailNextToken='';
+        throw new Error('Google pagination repeated a cursor; restart the search.');
+      }
+      if(cursor)googleRecentSeenCursors.add(cursor);
       for(const d of found.devices||[]){if(!existing.has(d.google_device_id)){googleResults.push(d);existing.add(d.google_device_id);}}
-      googleEmailNextToken=String(found.next_page_token||'');
-      $('dmGoogleLoadMore').hidden=!googleEmailNextToken;
+      googleRecentScanned+=Number(found.scanned_count)||0;
+      googleEmailNextToken=next;
       const matchingLabel=found.student_name?`${found.student_name} (${email})`:email;
-      $('dmGoogleStatus').textContent=googleResults.length?
-        `${googleResults.length} Google-managed Chromebook(s) found for ${matchingLabel}${googleEmailNextToken?' · more available':''}.`:
-        `No Chromebooks found in Google's recent-user index for ${matchingLabel}.`;
+      $('dmGoogleStatus').textContent=next?
+        `Searching all recent users… ${googleRecentScanned} records checked · ${googleResults.length} matches so far for ${matchingLabel}.`:
+        googleResults.length?`${googleResults.length} Google-managed Chromebook(s) found for ${matchingLabel} · ${googleRecentScanned} records checked.`:
+        `No Chromebooks found with ${matchingLabel} in the reported recent-user lists (${googleRecentScanned} records checked).`;
       $('dmGoogleMatches').innerHTML=googleResults.map((d,index)=>{
         const rank=d.recent_user_rank===1?'Most recent recorded user':
           d.recent_user_rank>1?`Recent user #${d.recent_user_rank}`:'Recent-user match (position unavailable)';
@@ -454,11 +474,17 @@
             ${d.local_device_id?'View device':'Register in EagleNEST'}
           </button></div>`;
       }).join('');
+      cursor=next;
+      } while(cursor && seq===googleRequestSeq && googleDialog().open);
     }catch(e){
-      if(seq===googleRequestSeq&&googleDialog().open)
-        $('dmGoogleStatus').textContent='Recent-user lookup failed: '+(e.message||String(e));
+      if(seq===googleRequestSeq&&googleDialog().open){
+        $('dmGoogleStatus').textContent=`Search incomplete (${googleResults.length} matches so far): `+(e.message||String(e));
+        $('dmGoogleLoadMore').hidden=!googleEmailNextToken;
+      }
     }finally{
-      if(seq===googleRequestSeq){$('dmGoogleRecentSearch').disabled=false;$('dmGoogleLoadMore').disabled=false;}
+      if(seq===googleRequestSeq&&$('dmGoogleRecentSearch')){
+        $('dmGoogleRecentSearch').disabled=false;$('dmGoogleLoadMore').disabled=false;
+      }
     }
   }
   async function googleChoose(index){
