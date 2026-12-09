@@ -1,3 +1,4 @@
+// EAGLENEST_NURSE_PERSISTENT_PAIRING_V1
 (()=>{'use strict';
 const $=id=>document.getElementById(id), base=(document.querySelector('meta[name="api-base"]').content||'').replace(/\/*$/,'')+'/', client=document.querySelector('meta[name="google-client-id"]').content;
 const S={catalog:[],office:null,data:null,configure:false,busy:false,loading:false,seq:0,pending:null,editing:null};
@@ -43,20 +44,18 @@ async function nsRun(op,extra={},confirmText=''){
  try{const j=await api(op,{surface:'nurse_station_admin',office_id:id,...extra});if(epoch!==nsEpoch||!nsDialog.open)return;
   if(j.pairing||j.code){$('ns-secret').value=j.pairing||j.code;$('ns-secret-wrap').hidden=false;}
   const s=op==='station_status'?j:await api('station_status',{surface:'nurse_station_admin',office_id:id});if(epoch!==nsEpoch||!nsDialog.open)return;
-  $('ns-status').textContent=`${s.paired?'Paired':'Not paired'} · ${s.issued?'Daily access issued to '+s.nurse:'No daily access'} · ${s.unlocked?'Unlocked':'Locked'}`;
+  $('ns-status').textContent=`${s.paired?'Paired':'Not paired'} · ${s.paired?'No daily code required':'Pair the iPad first'} · ${s.unlocked?'Connected today':'Not currently connected'}`;
   // EAGLENEST_NURSE_CALLS_V2
   const cfg=await api('station_call_config',{surface:'nurse_station_admin',office_id:id});if(epoch!==nsEpoch||!nsDialog.open)return;$('ns-extension').value=cfg.extension||'';
-  $('ns-issue').disabled=!s.paired;$('ns-revoke').disabled=!s.paired;$('ns-end').disabled=!s.issued;
+  $('ns-revoke').disabled=!s.paired;
  }catch(e){if(epoch===nsEpoch&&nsDialog.open)$('ns-status').textContent=e.message;}finally{nsBusy=false;nsDialog.inert=false;}
 }
-$('nurse-station-admin').onclick=()=>{if(!S.configure)return;nsEpoch++;nsClear();nsOffice.replaceChildren();for(const o of S.catalog.filter(o=>o.active&&o.profile==='nurse')){const option=document.createElement('option');option.value=o.id;option.textContent=o.name+(o.campus?' · '+o.campus:'');nsOffice.append(option);}if(S.office?.profile==='nurse'&&S.office.active)nsOffice.value=S.office.id;$('ns-name').value='';$('ns-link').href=nsURL();$('ns-status').textContent=nsOffice.value?'Checking station…':'Create an active Nurse-profile office first.';nsDialog.showModal();if(nsOffice.value)void nsRun('station_status');};
-nsOffice.onchange=()=>{nsEpoch++;$('ns-name').value='';$('ns-link').href=nsURL();void nsRun('station_status');};
+$('nurse-station-admin').onclick=()=>{if(!S.configure)return;nsEpoch++;nsClear();nsOffice.replaceChildren();for(const o of S.catalog.filter(o=>o.active&&o.profile==='nurse')){const option=document.createElement('option');option.value=o.id;option.textContent=o.name+(o.campus?' · '+o.campus:'');nsOffice.append(option);}if(S.office?.profile==='nurse'&&S.office.active)nsOffice.value=S.office.id;$('ns-link').href=nsURL();$('ns-status').textContent=nsOffice.value?'Checking station…':'Create an active Nurse-profile office first.';nsDialog.showModal();if(nsOffice.value)void nsRun('station_status');};
+nsOffice.onchange=()=>{nsEpoch++;$('ns-link').href=nsURL();void nsRun('station_status');};
 $('ns-save-extension').onclick=()=>void nsRun('station_call_set_extension',{extension:$('ns-extension').value.trim()},'Save the dedicated nurse office extension?');
-$('ns-pair').onclick=()=>void nsRun('station_pair',{},'Generate a new pairing key? Any old device key, daily code and active session will be revoked.');
-$('ns-issue').onclick=()=>void nsRun('station_issue',{nurse_name:$('ns-name').value},'Issue a new daily nurse code? Any previous daily code and session will be revoked.');
-$('ns-end').onclick=()=>void nsRun('station_end_day',{},'End today’s nurse access now?');
-$('ns-revoke').onclick=()=>void nsRun('station_revoke',{},'Revoke the device pairing and all daily access?');
-$('ns-close').onclick=()=>nsDialog.close();nsDialog.addEventListener('close',()=>{nsEpoch++;nsClear();$('ns-name').value='';});
+$('ns-pair').onclick=()=>void nsRun('station_pair',{},'Generate a new pairing key? The previously paired iPad and its active session will lose access.');
+$('ns-revoke').onclick=()=>void nsRun('station_revoke',{},'Revoke the device pairing and all station access?');
+$('ns-close').onclick=()=>nsDialog.close();nsDialog.addEventListener('close',()=>{nsEpoch++;nsClear();});
 $('ns-copy').onclick=async()=>{const v=$('ns-secret').value;if(!v)return;try{await navigator.clipboard.writeText(v);$('ns-status').textContent='Credential copied. Share privately.';}catch{$('ns-secret').select();$('ns-status').textContent='Select and copy the credential manually.';}};
 
 $('new-office').onclick=()=>settings(null);$('edit').onclick=()=>settings(S.office);$('cancel').onclick=()=>$('settings').close();$('config-form').onsubmit=async e=>{e.preventDefault();const b=e.submitter;b.disabled=true;try{const j=await api('save',{office_id:S.editing?.id||'',name:$('name').value,room:$('room').value,campus:$('campus').value,staff:assignedEmails(),dashboard:$('dashboard-target').value,profile:$('office-profile').value,purposes:['general',...purposeChecks().filter(c=>c.checked&&!$('office-purpose-settings').hidden).map(c=>c.value)],primary_staff:$('enabled').checked?assignedEmails().filter(e=>primarySelection.has(e)):[],reasons:$('reasons').value.split('\n'),threshold:Number($('threshold').value),reason_required:$('required').checked,active:$('enabled').checked,kiosk_enabled:$('kiosk').checked});S.office=j.office;S.data=null;reasonOptions(S.office);$('settings').close();await catalog();msg('Office settings saved.');}catch(e){$('settings-message').textContent=e.message;}finally{b.disabled=false;}};

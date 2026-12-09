@@ -16,7 +16,7 @@ test('all admin pages share auth and canonical Worker base',()=>{for(const n of 
   assert.match(station,/\/office-kiosk\/action/);
   assert.match(station,/credentials\s*:\s*['"]omit['"]/);
   assert.match(station,/cache\s*:\s*['"]no-store['"]/);
-  for(const op of ['station_unlock','station_use','station_lock','station_touch'])assert.ok(station.includes(op),'Nurse Station missing '+op);
+  for(const op of ['station_resume','station_use','station_lock','station_touch'] /* EAGLENEST_NURSE_PERSISTENT_PAIRING_V1 */)assert.ok(station.includes(op),'Nurse Station missing '+op);
   assert.doesNotMatch(station,/EAGLENEST_AUTH|x-admin-session|\/admin\/session\/login_google|\/admin\/offices\/action|\/admin\/access/);
 }else assert.match(h,/src=["']\.\/shared_auth\.js["']/,n+' missing shared_auth');assert.ok(h.includes(`name="api-base" content="${WORKER}"`)||h.includes(`name='api-base' content='${WORKER}'`),n+' bad api-base');}});
 test('direct Google-login pages have canonical client and GSI',()=>{for(const n of fs.readdirSync(admin).filter(x=>x.endsWith('.html'))){const p=path.join(admin,n),h=fs.readFileSync(p,'utf8'),j=jsFor(p);if(!needsGoogle(h,j))continue;assert.ok(h.includes(CLIENT),n+' bad Google client');assert.ok(h.includes('https://accounts.google.com/gsi/client'),n+' missing GSI');}});
