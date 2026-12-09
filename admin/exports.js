@@ -96,7 +96,7 @@ function renderRows(){const rows=latest?.rows||[];$('recordCount').textContent=N
   const pages=Math.max(1,Math.ceil(Number(latest?.count||0)/Number(latest?.page_size||250)));
   $('pageLabel').textContent=`Page ${currentPage+1} of ${pages}`;
   $('prevBtn').disabled=busy||currentPage===0;$('nextBtn').disabled=busy||!latest?.has_more;
-  $('downloadBtn').disabled=busy||!latest?.count;
+  $('downloadBtn').disabled=busy||!latest?.count||access?.view_as?.active===true||access?.view_as?.read_only===true;
   if(!rows.length){$('preview').innerHTML='<div class="empty">No records match these filters.</div>';return;}
   const cols=Object.keys(rows[0]);const th=cols.map(c=>`<th>${esc(c.replaceAll('_',' '))}</th>`).join('');
   const tr=rows.map(r=>`<tr>${cols.map(c=>`<td>${esc(typeof r[c]==='object'?JSON.stringify(r[c]):r[c])}</td>`).join('')}</tr>`).join('');
@@ -117,7 +117,7 @@ function safeCell(value){let s=typeof value==='object'&&value!==null?JSON.string
   if(/^[\s\uFEFF]*[=+@\-]/.test(s))s="'"+s;
   return '"'+s.replaceAll('"','""')+'"';
 }
-async function download(){if(busy||!filtersApplied||!latest?.count)return;busy=true;const p={...filtersApplied},expected=latest.count,headers=[];const parts=[];let n=0;
+async function download(){if(access?.view_as?.active||access?.view_as?.read_only||busy||!filtersApplied||!latest?.count)return;busy=true;const p={...filtersApplied},expected=latest.count,headers=[];const parts=[];let n=0;
   $('applyBtn').disabled=true;$('downloadBtn').disabled=true;$('prevBtn').disabled=true;$('nextBtn').disabled=true;msg('');
   try{for(let page=0;;page++){
       const j=await adminFetch(urlFor(p,page,page===0));
@@ -138,7 +138,7 @@ async function download(){if(busy||!filtersApplied||!latest?.count)return;busy=t
   finally{busy=false;if(latest)renderRows();$('applyBtn').disabled=false;}
 }
 async function bootstrap(){access=await adminFetch('/admin/access');
-  if(!['admin','super_admin'].includes(access.role)||access?.view_as?.active)throw new Error('This page is available only to administrators outside View as Teacher.');
+  if(!['admin','super_admin'].includes(access.role))throw new Error('This page is available only to administrators.');
   $('accountPill').textContent=access.email||access.role;$('loginCard').hidden=true;$('app').hidden=false;
   await setModule('communications');
 }

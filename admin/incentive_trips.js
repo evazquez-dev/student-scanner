@@ -194,23 +194,24 @@ async function init(){renderWindow('globalWindow');for(const k of ['behavior','d
  $('addBehaviorType').addEventListener('click',()=>{typeRow();dirty();});
  for(const id of ['tripName','tripDate','grades','globalWindow','behaviorBody','dailyBody','meetingBody','academicsBody','languageMasteryBody','clubsSportsBody']){
   $(id).addEventListener('input',dirty);$(id).addEventListener('change',dirty);}
- $('saveConfig').addEventListener('click',async()=>{if(busy)return;busySet(true);message('Saving configuration…');try{
+ $('saveConfig').addEventListener('click',async()=>{if(incentiveViewOnly||busy)return;busySet(true);message('Saving configuration…');try{
   const r=await request('/admin/incentive_trips/configs',{config:getConfig(),config_id:configId});configId=r.config_id;await reloadConfigs();
   $('dirtyLabel').textContent='Configuration saved';message('Configuration saved. Rolling windows will move forward when rerun.');
  }catch(e){message(e.message,true);}finally{busySet(false);}});
  $('configs').addEventListener('change',()=>{configId=$('configs').value;const item=configs.find(x=>x.config_id===configId);if(item){putConfig(item.config);$('dirtyLabel').textContent='Loaded saved configuration';}
  else{$('dirtyLabel').textContent='New configuration';}});
- $('preview').addEventListener('click',()=>run(false));$('produce').addEventListener('click',()=>run(true));
+ $('preview').addEventListener('click',()=>{if(!incentiveViewOnly)run(false);});$('produce').addEventListener('click',()=>{if(!incentiveViewOnly)run(true);});
  $('refreshReports').addEventListener('click',()=>reloadReports().catch(e=>message(e.message,true)));
  $('csvEligible').addEventListener('click',()=>download(true));$('csvAll').addEventListener('click',()=>download(false));
  for(const k of ['statusFilter','gradeFilter','search'])$(k).addEventListener('input',renderRows);
 }
-async function bootstrap(){const access=await request('/admin/access');if(!['admin','super_admin'].includes(access.role)||access.view_as?.active)throw new Error('Administrator access required; View as Teacher is not permitted.');
+let incentiveViewOnly=false;
+async function bootstrap(){const access=await request('/admin/access');incentiveViewOnly=access?.view_as?.active===true||access?.view_as?.read_only===true;if(!['admin','super_admin'].includes(access.role))throw new Error('Administrator access required.');
  $('actor').textContent=access.email||access.role;$('login').hidden=true;$('app').hidden=false;
  const opts=await request('/admin/incentive_trips/options');types=opts.behavior_types||[];
  $('gradeSnapshot').innerHTML='<option value="">Select a saved snapshot…</option>'+(opts.grade_snapshots||[]).map(s=>`<option value="${esc(s.dataset_hash)}">${esc(s.snapshot_date)} · ${esc(s.marking_period)} · ${esc(s.received_at_iso)}</option>`).join('');
  $('languageMasterySnapshot').innerHTML=$('gradeSnapshot').innerHTML;
- await reloadConfigs();await reloadReports();}
+ await reloadConfigs();await reloadReports();if(incentiveViewOnly)for(const id of ['saveConfig','preview','produce']){$(id).disabled=true;$(id).title='View As is read-only';}}
 async function onGoogle(resp){$('loginMsg').textContent='Signing in…';try{const r=await fetch(new URL('/admin/session/login_google',api),{method:'POST',headers:{'content-type':'application/x-www-form-urlencoded;charset=UTF-8'},body:new URLSearchParams({id_token:resp.credential}).toString(),credentials:'include'});
  storeSid(r.headers.get('x-admin-session'));const j=await r.json();if(j?.sid)storeSid(j.sid);if(!r.ok||!j.ok)throw new Error(j?.error||'Sign-in failed');await bootstrap();}catch(e){$('loginMsg').textContent=e.message;message(e.message,true);}}
 window.addEventListener('DOMContentLoaded',async()=>{await init();try{await bootstrap();return;}catch(e){$('loginMsg').textContent=e.message==='unauthorized'?'Sign in to continue.':e.message;}

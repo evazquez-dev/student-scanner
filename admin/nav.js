@@ -638,8 +638,8 @@
     // Legacy fallbacks are used only during staggered frontend/Worker deployment.
     const visibleByAccess = (it) => {
       const can = access?.can || {};
-      if(it.key==='counselor_academic'||it.key==='academic_programming'){const role=String(access?.role||'').trim().toLowerCase();if(access?.view_as?.active===true||access?.view_as?.read_only===true)return false;if(role==='super_admin'&&can.super_admin===true)return true;if(can[it.key==='counselor_academic'?'academic_counseling_read':'academic_programming_read']===true)return true;if(can.counselor_dashboard!==true)return false;return role==='admin'?can.counselor_admin_review===true&&can.counselor_admin_review_academic===true:can.counselor_notes===true&&can.counselor_academic===true;}
-      if(it.key==='shared_student_lists')return can.hallway===true&&can.shared_student_lists_view===true&&!access?.view_as?.active&&!access?.view_as?.read_only;
+      if(it.key==='counselor_academic'||it.key==='academic_programming'){const role=String(access?.role||'').trim().toLowerCase();if(role==='super_admin'&&can.super_admin===true)return true;if(can[it.key==='counselor_academic'?'academic_counseling_read':'academic_programming_read']===true)return true;if(can.counselor_dashboard!==true)return false;return role==='admin'?can.counselor_admin_review===true&&can.counselor_admin_review_academic===true:can.counselor_notes===true&&can.counselor_academic===true;}
+      if(it.key==='shared_student_lists')return can.hallway===true&&can.shared_student_lists_view===true;
       if (Object.prototype.hasOwnProperty.call(can, it.key)) return can[it.key] === true;
       const accessKey = it.access_key || it.key; // EAGLENEST_DAILY_STUDENT_STATUS_V1
       if (accessKey !== it.key && Object.prototype.hasOwnProperty.call(can, accessKey)) return can[accessKey] === true;
@@ -948,13 +948,13 @@
 
   // EAGLENEST_STANDARD_OFFICE_POPUPS_V1 — independent of Main Office / Phone Pass preferences.
   function bootStandardOfficePopup(access){
-    if(DEMO_MODE||!access?.can?.standard_office_popup||access?.view_as?.active||access?.view_as?.read_only||!access.email)return;
+    if(DEMO_MODE||!access?.can?.standard_office_popup||!access.email)return;
     if(/\/(?:offices|esas|visitor_desk|office_kiosk)\.html$/i.test(location.pathname||''))return;
     if(document.getElementById('eaglenestStandardOfficePopupScript'))return;
     const script=document.createElement('script');
     script.id='eaglenestStandardOfficePopupScript';
-    script.src='./standard_office_popups.js?v=20261208-v1';
-    script.addEventListener('load',()=>window.EagleNESTStandardOfficePopups?.start(adminFetch,{account:access.email}));
+    script.src='./standard_office_popups.js?v=20261209-view-as-v2';
+    script.addEventListener('load',()=>window.EagleNESTStandardOfficePopups?.start(adminFetch,{account:access.email,readOnly:access?.view_as?.active===true||access?.view_as?.read_only===true}));
     document.head.appendChild(script);
   }
 

@@ -9,7 +9,7 @@
   const elapsed=iso=>{const ms=Date.now()-Date.parse(iso);return Number.isFinite(ms)?Math.max(0,Math.floor(ms/60000)):null;};
   const errorText=e=>({office_access_changed:'Office assignment changed.',visit_changed_refresh:'The student’s visit changed. Refresh and verify.',student_not_in_this_office:'Student is no longer in this office.',visit_details_changed_refresh:'Another staff member saved changes. Copy your unsaved text, then reopen the visit.',office_checkout_not_confirmed_refresh:'Checkout could not be confirmed. Verify the current location before retrying.'})[e.message]||String(e.message||e);
   let controller=null;
-  function start(adminFetch,{account}={}){
+  function start(adminFetch,{account,readOnly=false}={}){
     if(controller)return controller;
     const actor=String(account||'').trim().toLowerCase(),target=pageTarget(location.pathname);
     if(typeof adminFetch!=='function'||!actor||target==='*')return;
@@ -17,6 +17,7 @@
     let working=new Set(),errors=new Map(),known=new Set();
     const button=(label,fn,disabled=false,cls='')=>{const b=el('button',label,cls);b.type='button';b.disabled=disabled;b.onclick=fn;return b;};
     async function api(op,payload={}){
+      if(readOnly&&!['catalog','popup_visit'].includes(op))throw Error('View As is read-only');
       const isFeed=op==='catalog';
       const r=await adminFetch(isFeed?`/admin/offices/catalog?surface=${SURFACE}`:'/admin/offices/action',isFeed?{method:'GET'}:{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({op,surface:SURFACE,popup_actor:actor,...payload})});
       const j=await r.json().catch(()=>null);
@@ -38,7 +39,7 @@
       if(!root&&!count)return;
       const r=mount(),oldBody=r.querySelector('.enSOBody'),scroll=oldBody?.scrollTop||0,focus=document.activeElement?.dataset?.actionKey;
       r.hidden=count===0;if(!count){r.replaceChildren();return;}
-      const head=el('div',null,'enSOHeader');head.append(el('strong',`My offices · ${count} in office`));
+      const head=el('div',null,'enSOHeader');head.append(el('strong',`My offices · ${count} in office${readOnly?' · View As':''}`));
       const toggle=button(minimized?'Expand':'Minimize',()=>{minimized=!minimized;render();});toggle.dataset.actionKey='toggle';toggle.setAttribute('aria-expanded',String(!minimized));head.append(toggle);r.replaceChildren(head);
       if(minimized){if(stale)head.append(el('span','Stale','enSOWarn'));return;}
       const body=el('div',null,'enSOBody');
@@ -52,8 +53,8 @@
           if(v.pull?.kind==='other_hold')card.append(el('div','Another hold is active','enSOMeta'));
           const actions=el('div',null,'enSOActions');
           const note=button('Visit notes',()=>openNotes(office,v),disabled||!v.notes_available);note.dataset.actionKey=key+':notes';actions.append(note);
-          const checkout=button('Check out',()=>depart(office,v,false),disabled,'enSOCheckout');checkout.dataset.actionKey=key+':out';actions.append(checkout);
-          if(canPull&&v.pull?.kind==='pull'&&v.pull.mine){const release=button('Release & check out',()=>depart(office,v,true),disabled);release.dataset.actionKey=key+':release';actions.append(release);}
+          const checkout=button('Check out',()=>depart(office,v,false),disabled||readOnly,'enSOCheckout');checkout.dataset.actionKey=key+':out';actions.append(checkout);
+          if(canPull&&v.pull?.kind==='pull'&&v.pull.mine){const release=button('Release & check out',()=>depart(office,v,true),disabled||readOnly);release.dataset.actionKey=key+':release';actions.append(release);}
           card.append(actions);if(!v.notes_available)card.append(el('div','Visit record unavailable for notes.','enSOMeta'));if(errors.has(key))card.append(el('div',errors.get(key),'enSOError'));body.append(card);
         }
       }
@@ -68,7 +69,7 @@
       if(inFlight||working.size){again=true;return;}
       inFlight=true;const n=++seq;
       try{const j=await api('catalog');if(stopped||n!==seq)return;if(String(j.actor_email||'').toLowerCase()!==actor){stop();return;}if(!Array.isArray(j.offices))throw Error('Invalid occupancy response');
-        groups=j.offices;canPull=j.can_pull===true;stale=false;const next=new Set(visibleGroups(groups,target).flatMap(g=>g.students.map(v=>visitKey(g.office,v))));if([...next].some(k=>!known.has(k)))minimized=false;known=next;for(const k of errors.keys())if(!next.has(k))errors.delete(k);render();
+        groups=j.offices;canPull=j.can_pull===true||(readOnly&&j.would_can_pull===true);stale=false;const next=new Set(visibleGroups(groups,target).flatMap(g=>g.students.map(v=>visitKey(g.office,v))));if([...next].some(k=>!known.has(k)))minimized=false;known=next;for(const k of errors.keys())if(!next.has(k))errors.delete(k);render();
       }catch(e){if(!stopped&&n===seq){if(e.status===403||accessFailure(e)){stop();return;}stale=true;render();}}
       finally{inFlight=false;if(again){again=false;if(!stopped&&!working.size)void poll();}}
     }
@@ -76,7 +77,7 @@
     function begin(o,v){const k=visitKey(o,v);if(stopped||stale||working.has(k)||!stillHere(o,v))return null;working.add(k);errors.delete(k);seq++;render();return k;}
     function finish(k){working.delete(k);if(stopped)return;render();void poll();}
     async function depart(o,v,release){
-      if(stopped||stale||working.has(visitKey(o,v))||!stillHere(o,v))return;
+      if(readOnly||stopped||stale||working.has(visitKey(o,v))||!stillHere(o,v))return;
       const prompt=release?`Confirm ${v.name} has physically left your office and release your Staff Pull?`:`Confirm ${v.name} has physically left your office?${v.pull?.kind==='pull'?' The Staff Pull will remain active.':v.pull?.kind==='other_hold'?' The other hold will remain active.':''}`;
       if(!confirm(prompt))return;const k=begin(o,v);if(!k)return;
       try{
@@ -96,9 +97,9 @@
       const d=el('dialog');dialog=d;d.id='enStandardOfficeDialog';const form=el('form');form.append(el('h3','Visit details — '+v.name),el('p',o.name));
       const reasonLabel=el('label','Visit reason (optional)'),reason=el('select');reason.append(new Option('Quick check-in',''),...[...new Set([...(o.reasons||[]),v.reason].filter(Boolean))].map(x=>new Option(x,x)));reason.value=v.reason||'';reasonLabel.append(reason);
       const noteLabel=el('label','Private office note (optional)'),note=el('textarea');note.rows=5;note.maxLength=2000;note.value=v.office_note||'';noteLabel.append(note);
-      const status=el('div',null,'enSOError');status.setAttribute('role','status');const actions=el('div',null,'enSOActions'),cancel=button('Cancel',()=>d.close()),save=el('button','Save details');save.type='submit';actions.append(cancel,save);form.append(reasonLabel,noteLabel,status,actions);d.append(form);document.body.append(d);
-      d.addEventListener('close',()=>{d.remove();if(dialog===d)dialog=null;},{once:true});d.addEventListener('cancel',e=>{if(save.disabled)e.preventDefault();});
-      form.onsubmit=async e=>{e.preventDefault();if(stopped||save.disabled)return;const k=visitKey(o,v);save.disabled=true;cancel.disabled=true;working.add(k);seq++;
+      const status=el('div',null,'enSOError');status.setAttribute('role','status');const actions=el('div',null,'enSOActions'),cancel=button('Cancel',()=>d.close()),save=el('button','Save details');save.type='submit';save.disabled=readOnly;reason.disabled=readOnly;note.readOnly=readOnly;if(readOnly)status.textContent='View As — read-only';actions.append(cancel,save);form.append(reasonLabel,noteLabel,status,actions);d.append(form);document.body.append(d);
+      d.addEventListener('close',()=>{d.remove();if(dialog===d)dialog=null;},{once:true});d.addEventListener('cancel',e=>{if(save.disabled&&!readOnly)e.preventDefault();});
+      form.onsubmit=async e=>{e.preventDefault();if(readOnly||stopped||save.disabled)return;const k=visitKey(o,v);save.disabled=true;cancel.disabled=true;working.add(k);seq++;
         try{await api('annotate',{office_id:o.id,date:v.date,visit_id:v.id,revision:v.annotation_revision,reason:reason.value,note:note.value});if(!stopped)d.close();}
         catch(e){if(accessFailure(e)){stop();return;}status.textContent=errorText(e);}
         finally{save.disabled=false;cancel.disabled=false;finish(k);}};

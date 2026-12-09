@@ -196,6 +196,7 @@ function renderStillStaffed(model){
   ],'');show(stillStaffedDetails);
 }
 
+const coverageViewOnly=()=>ACCESS?.view_as?.active===true||ACCESS?.view_as?.read_only===true;
 function renderCoverageAssignments(model){
   const rows=model?.coverage_assignments||[];
   if(!rows.length){hide(coverageAssignmentsCard);coverageAssignmentsTable.innerHTML='';return}
@@ -205,7 +206,7 @@ function renderCoverageAssignments(model){
     {label:'Room',render:r=>esc(r.room||'—')},
     {label:'Covering staff',render:r=>`<strong>${esc(r.assigned_to_name||r.assigned_to_email)}</strong><div class="muted small">${esc(r.assigned_to_email||'')}</div>`},
     {label:'Absent / unavailable',render:r=>(r.absent_teachers||[]).map(v=>esc(v)).join('<br>')||'—'},
-    {label:'Action',render:r=>`<button class="btn small removeCoverageBtn" type="button" data-gap-key="${esc(r.gap_key)}">Remove</button>`}
+    {label:'Action',render:r=>`<button class="btn small removeCoverageBtn" type="button" data-gap-key="${esc(r.gap_key)}" ${coverageViewOnly()?'disabled title="View As is read-only"':''}>Remove</button>`}
   ],'');show(coverageAssignmentsCard);
 }
 
@@ -235,11 +236,13 @@ function renderCoveragePreview(gap,staff){
     {label:'With this coverage',render:r=>r.proposed.length?r.proposed.map(dutyHtml).join(''):'<span class="openSlot">Open</span>'}
   ],'No periods are configured.');
   confirmCoverageBtn.textContent=gap.coverage_assignment?.assigned_to_email===staff.email?'Confirm current assignment':`Assign ${staff.name||staff.email}`;
+  confirmCoverageBtn.disabled=coverageViewOnly();
   show(coveragePreviewCard);
   coveragePreviewCard.scrollIntoView({behavior:'smooth',block:'nearest'});
 }
 
 async function postCoverage(action,payload={}){
+  if(coverageViewOnly())throw new Error("View As is read-only");
   const r=await adminFetch('/admin/coverage_planner',{
     method:'POST',
     headers:{'content-type':'application/json;charset=UTF-8'},
@@ -251,7 +254,7 @@ async function postCoverage(action,payload={}){
 }
 
 async function assignPendingCoverage(){
-  if(!PENDING_ASSIGNMENT)return;
+  if(coverageViewOnly()||!PENDING_ASSIGNMENT)return;
   const {gap,staff}=PENDING_ASSIGNMENT;
   confirmCoverageBtn.disabled=true;setError('');
   try{
@@ -262,7 +265,7 @@ async function assignPendingCoverage(){
 }
 
 async function removeCoverage(gapKey){
-  if(!gapKey)return;
+  if(coverageViewOnly()||!gapKey)return;
   setError('');
   try{
     await postCoverage('remove',{gap_key:gapKey});
@@ -291,7 +294,7 @@ async function loadPlanner({preserveSelection=true}={}){
   }catch(e){setError(e?.message||e)}finally{app.classList.remove('loading');refreshBtn.disabled=false;showGapsBtn.disabled=false}
 }
 
-async function bootstrapAuthenticated(){ACCESS=await fetchAccess();if(!ACCESS?.can?.coverage_planner||!['admin','super_admin'].includes(String(ACCESS.role||'')))throw new Error('Coverage Planner is restricted to Admin and Super Admin accounts.');if(ACCESS?.view_as?.active)throw new Error('Exit View as Teacher before opening Coverage Planner.');hide(loginCard);show(app);SELECTED=new Set(selectedFromUrl());await loadPlanner({preserveSelection:true})}
+async function bootstrapAuthenticated(){ACCESS=await fetchAccess();if(!ACCESS?.can?.coverage_planner||!['admin','super_admin'].includes(String(ACCESS.role||'')))throw new Error('Coverage Planner is restricted to Admin and Super Admin accounts.');/* View As reads remain available; Worker rejects writes. */hide(loginCard);show(app);SELECTED=new Set(selectedFromUrl());await loadPlanner({preserveSelection:true})}
 async function onGoogleCredential(resp){try{loginOut.textContent='Signing in…';const r=await adminFetch('/admin/session/login_google',{method:'POST',headers:{'content-type':'application/x-www-form-urlencoded;charset=UTF-8'},body:new URLSearchParams({id_token:resp.credential}).toString()});const j=await r.json().catch(()=>null);if(j?.sid)setStoredSid(j.sid);if(!r.ok||!j?.ok)throw new Error(j?.error||`HTTP ${r.status}`);await bootstrapAuthenticated()}catch(e){show(loginCard);hide(app);loginOut.textContent=`Login failed: ${e?.message||e}`}}
 async function trySession(){try{const r=await adminFetch('/admin/session/check');const j=await r.json().catch(()=>null);if(!r.ok||!j?.ok)return false;await bootstrapAuthenticated();return true}catch{return false}}
 
