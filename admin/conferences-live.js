@@ -23,6 +23,9 @@
   const allowedLanes=()=>new Set([me(),...(bundle?.viewer?.coverage_lanes||[]).map(x=>String(x.advisor_email||'').toLowerCase())]);
   const isAllLanes=()=>admin()||proxy();
   const reportOnly=()=>bundle?.viewer?.report_only===true;
+  const preview=()=>access?.view_as?.active===true||access?.view_as?.read_only===true;
+  const canWalkIn=()=>!preview()&&!reportOnly()&&activeEvent()?.status==='active';
+  const canOperate=b=>!preview()&&(!proxy()||!!b?._live&&String(b.staff_email||'').toLowerCase()===me())&&!reportOnly()&&ownBooking(b);
   function localToday(){const parts=new Intl.DateTimeFormat('en-US',{timeZone:TODAY_TZ,year:'numeric',month:'2-digit',day:'2-digit'}).formatToParts(new Date());const p=Object.fromEntries(parts.map(x=>[x.type,x.value]));return `${p.year}-${p.month}-${p.day}`;}
   function clock(iso){if(!iso)return '—';const d=new Date(iso);return Number.isNaN(+d)?'—':new Intl.DateTimeFormat('en-US',{timeZone:TODAY_TZ,hour:'numeric',minute:'2-digit'}).format(d);}
   function fmtDate(iso){if(!iso)return '';const d=new Date(iso);return Number.isNaN(+d)?'':new Intl.DateTimeFormat('en-US',{timeZone:TODAY_TZ,month:'short',day:'numeric'}).format(d);}
@@ -120,10 +123,10 @@
     $l('fascLiveGoCoverage')?.addEventListener('click',()=>{setMode('manage');$l('fascCoverageSection')?.scrollIntoView({behavior:'smooth'});});
   }
   function renderLive(){if(!$l(ROOT_ID)||mode==='manage')return;eventOptions();lanes();renderScopes();if(!activeEvent()){$l('fascLiveAgenda').innerHTML='<p class="muted">No active event selected.</p>';return;}renderMetrics();renderAgenda();renderLeadership();if(activeBookingId&&!selectedBooking()&&!noteDirty){resetMeeting();$l('fascLiveMeeting').innerHTML='<p class="muted">Appointment no longer available in your scope. Select another.</p>';}}
-  function meetingMarkup(b,studentName,osis){const s=b?(b._live?b._slot:slotFor(b)):null;const state=b?.status||'';const isScheduled=['scheduled','arrived','in_progress'].includes(state),selected=!!b;const canStatus=selected&&!proxy()&&!reportOnly()&&ownBooking(b);const canReopen=selected&&state==='no_show'&&!proxy()&&!reportOnly()&&ownBooking(b);const canUndo=canUndoCompletion(b); // EAGLENEST_FASC_REOPEN_NO_SHOW_V7
+  function meetingMarkup(b,studentName,osis){const s=b?(b._live?b._slot:slotFor(b)):null;const state=b?.status||'';const isScheduled=['scheduled','arrived','in_progress'].includes(state),selected=!!b;const canStatus=selected&&canOperate(b);const canReopen=selected&&state==='no_show'&&canOperate(b);const canUndo=canUndoCompletion(b); // EAGLENEST_FASC_REOPEN_NO_SHOW_V7
     const phone=b?.family_phone||'';const safePhone=String(phone).replace(/[^\d+]/g,'');
     return `<div class="fascLiveSelectedStudent"><h3>${esc(studentName||osis)}</h3><p class="muted small">${osis?'OSIS '+esc(osis):''} ${selected?' • '+esc(clock(s?.start_iso))+'–'+esc(clock(s?.end_iso))+' • '+esc(b?.staff_name||b?.staff_email||''):''}</p>${selected?`<p>${esc(b?.family_contact_name||'Family contact not specified')}${b?.family_relationship?' • '+esc(b.family_relationship):''} ${safePhone?`<a href="tel:${esc(safePhone)}">${esc(phone)}</a>`:''}</p>`:''}</div>
-    <div class="fascLiveMeetingActions"><button data-meeting="lookup" type="button">Full student lookup ↗</button><button data-meeting="contacts" type="button">Student Contacts ↗</button>${!selected?`<button data-meeting="book" type="button">Book available time</button>${liveBackend==='ready'&&!proxy()&&!reportOnly()?`<label class="fascLiveKindLabel">Meeting type<select id="fascLiveNewKind"><option value="subject">Subject / class</option><option value="advisor">Advisor</option><option value="support">Counselor / Dean</option></select></label><button data-meeting="walkin" type="button" class="primary">Start walk-in meeting</button>`:''}`:''}${canStatus&&isScheduled?`<button data-meeting="begin" type="button">${b._live?(b.status==='in_progress'?'Meeting in progress':'Start conversation'):(activeMeetingLocal===b.booking_id?'Meeting opened here':'Open meeting')}</button><button data-meeting="no_show" type="button">No show</button>`:''}${canReopen?'<button data-meeting="reopen" type="button" class="primary">Reopen — family arrived late</button>':''}${canUndo?'<button data-meeting="undo_completion" type="button">Undo completion</button><span class="muted small">Saved communications and notes are retained.</span>':''}</div>
+    <div class="fascLiveMeetingActions"><button data-meeting="lookup" type="button">Full student lookup ↗</button><button data-meeting="contacts" type="button">Student Contacts ↗</button>${!selected?`<button data-meeting="book" type="button">Book available time</button>${liveBackend==='ready'&&canWalkIn()?`<label class="fascLiveKindLabel">Meeting type<select id="fascLiveNewKind"><option value="general">General walk-in</option><option value="subject">Subject / class</option><option value="advisor">Advisor</option><option value="support">Counselor / Dean</option></select></label><button data-meeting="walkin" type="button" class="primary">Start walk-in meeting</button>`:''}`:''}${canStatus&&isScheduled?`<button data-meeting="begin" type="button">${b._live?(b.status==='in_progress'?'Meeting in progress':'Start conversation'):(activeMeetingLocal===b.booking_id?'Meeting opened here':'Open meeting')}</button><button data-meeting="no_show" type="button">No show</button>`:''}${canReopen?'<button data-meeting="reopen" type="button" class="primary">Reopen — family arrived late</button>':''}${canUndo?'<button data-meeting="undo_completion" type="button">Undo completion</button><span class="muted small">Saved communications and notes are retained.</span>':''}</div>
     <section id="fascEnhancedHandoff" hidden></section>
     <details class="fascLiveAcademics" open><summary><strong>Grades &amp; attendance</strong></summary><div id="fascLiveAcademic">Loading authorized student overview…</div></details>
     <section id="fascEnhancedCredits" hidden></section>
@@ -169,9 +172,9 @@
     if(action==='log'&&booking?.status==='completed')return;
     if(action==='log'||action==='complete'){if(booking?._live)await saveLiveMeeting(booking,action==='complete'?'completed':booking.status);else await logDiscussion(action==='complete',booking);}
   }
-  function canAct(b){return !!b&&(b._live?['arrived','in_progress'].includes(b.status):b.status==='scheduled')&&!proxy()&&!reportOnly()&&ownBooking(b);}
+  function canAct(b){return !!b&&(b._live?['arrived','in_progress'].includes(b.status):b.status==='scheduled')&&canOperate(b);}
   // EAGLENEST_FASC_UNDO_COMPLETION_V1
-  function canUndoCompletion(b){return !!b&&b.status==='completed'&&activeEvent()?.status==='active'&&!proxy()&&!reportOnly()&&ownBooking(b);}
+  function canUndoCompletion(b){return !!b&&b.status==='completed'&&activeEvent()?.status==='active'&&canOperate(b);}
   async function undoCompletion(b){
     if(!canUndoCompletion(b))return;
     const eventId=getEventId(),id=b.booking_id,host=$l('fascLiveMeeting');
@@ -194,7 +197,7 @@
     }catch(error){noteStatus(`Cannot undo completion: ${error.message}. Refresh and check for a conflicting appointment before retrying.`,'error');}
     finally{buttons.forEach(x=>x.disabled=false);}
   }
-  function canReopenBooking(b){return !!b&&b.status==='no_show'&&!proxy()&&!reportOnly()&&ownBooking(b);}
+  function canReopenBooking(b){return !!b&&b.status==='no_show'&&canOperate(b);}
   function submissionId(){return 'fasc-live-'+(globalThis.crypto?.randomUUID?.()||Date.now().toString(36)+'-'+Math.random().toString(36).slice(2));}
   async function logDiscussion(complete,booking){if(complete&&!canAct(booking))return;const notes=($l('fascLiveNotes')?.value||'').trim(),followup=$l('fascLiveFollowup')?.checked===true;
     if(!notes&&!followup){if(complete){await setBookingStatus(booking,'completed');return;}noteStatus('Write a note or select follow-up needed before logging.');return;}
@@ -235,10 +238,10 @@
     }finally{liveLoading=false;}
   }
   async function createLiveMeeting(){
-    if(!activeStudent||liveBackend!=='ready'||proxy()||reportOnly())return;
-    const kind=$l('fascLiveNewKind')?.value||'subject';
-    if(admin()&&!selectedLane){noteStatus('Choose a specific staff lane at the top before creating a walk-in. This prevents assigning the visit to the wrong teacher.','error');return;}
-    const host=selectedLane||me();
+    if(!activeStudent||liveBackend!=='ready'||!canWalkIn())return;
+    const kind=$l('fascLiveNewKind')?.value||'general';
+    const host=kind==='general'||proxy()?me():selectedLane||me();
+    if(kind==='general'||proxy()){selectedLane='';if($l('fascLiveLane'))$l('fascLiveLane').value='';lanes();}
     const button=$l('fascLiveMeeting').querySelector('[data-meeting="walkin"]');
     if(button)button.disabled=true;
     noteStatus('Starting secure walk-in record…');
@@ -293,14 +296,32 @@
     await refresh();
   }
   function onBundle(){if(!initialized)return;lastSync=new Date();eventOptions();if(mode==='live'){renderLive();if(!classLoaded&&access?.can?.grades)loadClassOptions();renderStudents();fetchLiveMeetings().catch(e=>showStatus(e.message,'error'));}}
+  let watchStartBusy=false;
+  async function startWatchWalkIn({event_id,student_number,student_name}={}){
+    if(watchStartBusy||preview())return false;
+    if(event_id!==getEventId()||!canWalkIn())throw Error('Select the active conference in Live View first.');
+    if(noteDirty&&!confirm('Open a different family? Unsaved discussion notes will be lost.'))return false;
+    watchStartBusy=true;
+    try{
+      selectedLane='';if($l('fascLiveLane'))$l('fascLiveLane').value='';setMode('live');lanes();
+      await fetchLiveMeetings();
+      const student=sid(student_number),available=bookings().filter(b=>sid(b.student_number)===student);
+      const existing=available.find(b=>b._live&&b.staff_email===me()&&['arrived','in_progress'].includes(b.status));
+      const scheduled=available.find(b=>!b._live&&b.status==='scheduled'&&(!proxy()||b.staff_email===me())&&(b.staff_email===me()||(!admin()&&!proxy()&&ownBooking(b))));
+      if(existing||scheduled){openBooking((existing||scheduled).booking_id);$l('fascLiveMeeting')?.scrollIntoView({behavior:'smooth',block:'start'});return true;}
+      if(liveBackend!=='ready')throw Error('Live meeting service is unavailable.');
+      openStudent(student,student_name);const kind=$l('fascLiveNewKind');if(kind)kind.value='general';
+      await createLiveMeeting();return true;
+    }finally{watchStartBusy=false;}
+  }
   function init(){if(initialized)return;initialized=true;template();const previous=renderBundle;renderBundle=function(){previous();onBundle();};
-    window.EagleNESTFaSCLiveHub=Object.freeze({refresh,showLive:()=>setMode('live'),showManage:()=>setMode('manage'),
+    window.EagleNESTFaSCLiveHub=Object.freeze({refresh,startWatchWalkIn,showLive:()=>setMode('live'),showManage:()=>setMode('manage'),
       // EAGLENEST_FASC_FOLLOWUPS_V4: return source IDs only for current authorized meeting.
       getFollowupContext:()=>{const b=selectedBooking();return b&&activeStudent?.osis?{
         event_id:getEventId(),source_kind:b._live?'live':'scheduled',
         source_id:b._live?.meeting_id||b.booking_id,
         student_number:activeStudent.osis,student_name:activeStudent.name,
-        can_assign:!proxy()&&!reportOnly()&&ownBooking(b)&&activeEvent()?.status==='active'
+        can_assign:canOperate(b)&&activeEvent()?.status==='active'
       }:null;}
     });
     // Native boot runs independently. Poll safely after it has authenticated and selected an event.
