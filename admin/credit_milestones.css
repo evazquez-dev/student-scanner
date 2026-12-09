@@ -1,0 +1,10 @@
+/* EAGLENEST_CREDIT_MILESTONES_V1 */
+.en-credit-milestone{min-width:180px;max-width:230px;white-space:normal;display:grid;gap:5px;line-height:1.3}
+.en-credit-milestone.is-expanded{max-width:none;padding:14px 0;margin-bottom:10px}
+.en-credit-milestone-title{font-size:.9rem}.en-credit-milestone-main{font-size:1rem;font-weight:700}.is-expanded .en-credit-milestone-main{font-size:1.45rem}
+.en-credit-milestone-status{justify-self:start;white-space:normal!important}
+.en-credit-milestone-graph{padding:0 4px 0 0;margin:7px 0 0}.en-credit-milestone-track{height:12px;position:relative;background:var(--ca-border,#d4d4d8);border-radius:4px;isolation:isolate}.is-expanded .en-credit-milestone-track{height:20px}
+.en-credit-milestone-earned,.en-credit-milestone-projected{position:absolute;top:0;bottom:0;left:0;border-radius:3px;z-index:1}.en-credit-milestone-earned{background:#397bc4}.en-credit-milestone-projected{background:repeating-linear-gradient(135deg,#d6a63d 0px,#d6a63d 5px,#f3d585 5px,#f3d585 8px)}
+.en-credit-milestone-line{position:absolute;height:100%;width:1px;top:0;background:currentColor;opacity:.35;z-index:2;transform:translateX(-50%)}.en-credit-milestone-line.is-target{width:3px;height:calc(100% + 10px);top:-5px;opacity:1;box-shadow:0 0 0 1px var(--ca-bg,#fff)}
+.en-credit-milestone-labels{position:relative;height:19px;font-size:.72rem;margin-top:5px}.en-credit-milestone-labels>span{position:absolute;transform:translateX(-50%);opacity:.75}.en-credit-milestone-labels>span:last-child{transform:translateX(-100%)}.en-credit-milestone-labels>.is-target{font-weight:800;opacity:1;text-decoration:underline;text-underline-offset:2px}
+.en-credit-milestone-legend{display:flex;flex-wrap:wrap;gap:5px 10px;font-size:.75rem}.en-credit-milestone-legend .is-earned:before,.en-credit-milestone-legend .is-projected:before{content:'';display:inline-block;width:9px;height:9px;border-radius:2px;margin-right:4px;background:#397bc4}.en-credit-milestone-legend .is-projected:before{background:#d6a63d}.en-credit-milestone-career{font-size:.75rem;opacity:.8}.is-expanded .en-credit-milestone-career,.is-expanded .en-credit-milestone-legend{font-size:.9rem}
