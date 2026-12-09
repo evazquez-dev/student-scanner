@@ -44,11 +44,14 @@ async function nsRun(op,extra={},confirmText=''){
   if(j.pairing||j.code){$('ns-secret').value=j.pairing||j.code;$('ns-secret-wrap').hidden=false;}
   const s=op==='station_status'?j:await api('station_status',{surface:'nurse_station_admin',office_id:id});if(epoch!==nsEpoch||!nsDialog.open)return;
   $('ns-status').textContent=`${s.paired?'Paired':'Not paired'} · ${s.issued?'Daily access issued to '+s.nurse:'No daily access'} · ${s.unlocked?'Unlocked':'Locked'}`;
+  // EAGLENEST_NURSE_CALLS_V2
+  const cfg=await api('station_call_config',{surface:'nurse_station_admin',office_id:id});if(epoch!==nsEpoch||!nsDialog.open)return;$('ns-extension').value=cfg.extension||'';
   $('ns-issue').disabled=!s.paired;$('ns-revoke').disabled=!s.paired;$('ns-end').disabled=!s.issued;
  }catch(e){if(epoch===nsEpoch&&nsDialog.open)$('ns-status').textContent=e.message;}finally{nsBusy=false;nsDialog.inert=false;}
 }
 $('nurse-station-admin').onclick=()=>{if(!S.configure)return;nsEpoch++;nsClear();nsOffice.replaceChildren();for(const o of S.catalog.filter(o=>o.active&&o.profile==='nurse')){const option=document.createElement('option');option.value=o.id;option.textContent=o.name+(o.campus?' · '+o.campus:'');nsOffice.append(option);}if(S.office?.profile==='nurse'&&S.office.active)nsOffice.value=S.office.id;$('ns-name').value='';$('ns-link').href=nsURL();$('ns-status').textContent=nsOffice.value?'Checking station…':'Create an active Nurse-profile office first.';nsDialog.showModal();if(nsOffice.value)void nsRun('station_status');};
 nsOffice.onchange=()=>{nsEpoch++;$('ns-name').value='';$('ns-link').href=nsURL();void nsRun('station_status');};
+$('ns-save-extension').onclick=()=>void nsRun('station_call_set_extension',{extension:$('ns-extension').value.trim()},'Save the dedicated nurse office extension?');
 $('ns-pair').onclick=()=>void nsRun('station_pair',{},'Generate a new pairing key? Any old device key, daily code and active session will be revoked.');
 $('ns-issue').onclick=()=>void nsRun('station_issue',{nurse_name:$('ns-name').value},'Issue a new daily nurse code? Any previous daily code and session will be revoked.');
 $('ns-end').onclick=()=>void nsRun('station_end_day',{},'End today’s nurse access now?');
