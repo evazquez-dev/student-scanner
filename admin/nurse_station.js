@@ -3,7 +3,17 @@
 const $=id=>document.getElementById(id),base=document.querySelector('meta[name="api-base"]').content,client=document.querySelector('meta[name="google-client-id"]').content;
 const labels={waiting:'Waiting',being_seen:'Being seen',observation:'Rest / observation',documentation_pending:'Documentation pending',completed:'Completed',contact_needed:'Needs contact attempt',awaiting_parent:'Parent contacted / awaiting pickup',parent_arrived:'Parent arrived',not_attempted:'Not attempted',not_needed:'Not needed',processing:'Sign-out processing',dismissed:'Dismissed',cancelled:'Cancelled',undone:'Dismissal undone',headache:'Headache',stomachache:'Stomachache',injury:'Injury',illness:'Illness symptoms',scheduled_medication:'Scheduled medication visit',menstrual_discomfort:'Menstrual discomfort',other:'Other',return_to_class:'Return to class',parent_pickup:'Parent pickup',emergency_referral:'Emergency referral',not_recorded:'Not recorded'};
 const statusKeys=['waiting','being_seen','observation','documentation_pending','completed'],contactKeys=['not_attempted','contact_needed','awaiting_parent','parent_arrived'];
-const stationOffice=new URLSearchParams(location.search).get('office')||'',pairKey='eaglenest.nurse.station.pair.v1.'+stationOffice;
+// EAGLENEST_NURSE_RESUME_FIX_V1 — recover a single saved office if a home-screen shortcut lost its query.
+function resolveStationOffice(raw,storage){
+ const valid=v=>/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(v||'');
+ if(raw!==null)return valid(raw)?raw:'';
+ const prefix='eaglenest.nurse.station.pair.v1.',matches=[];
+ try{for(let i=0;i<storage.length;i++){const k=storage.key(i);if(!k||!k.startsWith(prefix))continue;const id=k.slice(prefix.length);if(valid(id)&&/^[a-f0-9]{64}$/.test(storage.getItem(k)||''))matches.push(id);}}catch{return '';}
+ return matches.length===1?matches[0]:'';
+}
+let stationOffice='';
+try{stationOffice=resolveStationOffice(new URLSearchParams(location.search).get('office'),localStorage);}catch{const raw=new URLSearchParams(location.search).get('office');stationOffice=resolveStationOffice(raw,null);}
+const pairKey='eaglenest.nurse.station.pair.v1.'+stationOffice;
 let token='';
 let office='',today='',tab='live',data=null,selected=null,dirty=false,busy=false,allowed=false,seq=0,searchSeq=0,sessionEpoch=0,refreshing=false;
 function el(tag,text,cls){const n=document.createElement(tag);if(text!=null)n.textContent=text;if(cls)n.className=cls;return n;}
@@ -19,9 +29,13 @@ function purge(message){clearCalls();token='';$('retry-login').disabled=false;$(
 let manualPaused=false;
 function stationDay(){const parts=Object.fromEntries(new Intl.DateTimeFormat('en-US',{timeZone:'America/New_York',year:'numeric',month:'2-digit',day:'2-digit'}).formatToParts(new Date()).map(p=>[p.type,p.value]));return `${parts.year}-${parts.month}-${parts.day}`;}
 async function transport(op,extra={},keepalive=false){
- const controller=new AbortController();let expired=false;const timer=setTimeout(()=>{expired=true;controller.abort();},15000);
- try{const r=await fetch(new URL('/office-kiosk/action',base),{method:'POST',headers:{'content-type':'application/json'},credentials:'omit',cache:'no-store',referrerPolicy:'no-referrer',keepalive,signal:controller.signal,body:JSON.stringify({op,office_id:stationOffice,...extra})});
- const j=await r.json().catch(()=>null);if(!r.ok||!j?.ok){const e=new Error(j?.error||`HTTP ${r.status}`);e.status=r.status;throw e;}return j;
+ const controller=typeof AbortController==='function'?new AbortController():null;
+ let timer,expired=false;
+ const timeout=new Promise((_,reject)=>{timer=setTimeout(()=>{expired=true;reject(Error('Station server did not respond within 15 seconds. Check Wi-Fi and try again.'));if(controller)controller.abort();},15000);});
+ try{
+  const request=(async()=>{const r=await fetch(new URL('/office-kiosk/action',base),{method:'POST',headers:{'content-type':'application/json'},credentials:'omit',cache:'no-store',referrerPolicy:'no-referrer',keepalive,...(controller?{signal:controller.signal}:{}),body:JSON.stringify({op,office_id:stationOffice,...extra})});
+  const j=await r.json().catch(()=>null);if(!r.ok||!j?.ok){const e=new Error(j?.error||`HTTP ${r.status}`);e.status=r.status;throw e;}return j;})();
+  return await Promise.race([request,timeout]);
  }catch(e){if(expired)throw Error('Station server did not respond within 15 seconds. Check Wi-Fi and try again.');if(e instanceof TypeError)throw Error('Unable to connect to EagleNEST. Check Wi-Fi and try again.');throw e;}finally{clearTimeout(timer);}
 }
 async function call(op,extra={}){
@@ -35,12 +49,14 @@ function storedPair(){try{return localStorage.getItem(pairKey)||'';}catch{return
 function maybeResume(){if(!manualPaused&&!document.hidden&&!allowed&&!busy&&storedPair()&&/^[a-f0-9-]{36}$/i.test(stationOffice))void auth();}
 function rollover(){lockStation('New school day. Previous-day records are now locked. Connecting…');maybeResume();}
 async function auth(){
- if(busy||allowed||document.hidden)return;
+ $('retry-login').disabled=false;
+ if(busy){$('login-status').textContent='Connecting to Nurse Station… The request will time out if the server does not respond.';return;}
+ if(allowed||document.hidden)return;
  manualPaused=false;
  const pair=($('pairing').value.trim()||storedPair()).replace(/[\s-]/g,'').toLowerCase();
- if(!/^[a-f0-9-]{36}$/i.test(stationOffice)){$('login-status').textContent='Open the office-specific Nurse Station link from your administrator.';return;}
+ if(!/^[a-f0-9-]{36}$/i.test(stationOffice)){$('login-status').textContent='Office ID missing or invalid. Open My Offices → Nurse Station iPad → Open Nurse Station page. Use that exact link on this iPad.';return;}
  if(!/^[a-f0-9]{64}$/.test(pair)){$('pairing').parentElement.hidden=false;$('login-status').textContent='Enter the 64-character device pairing key from your administrator.';return;}
- busy=true;$('retry-login').disabled=true;$('login-status').textContent='Connecting to Nurse Station…';const epoch=++sessionEpoch;
+ busy=true;$('retry-login').disabled=false;$('login-status').textContent='Connecting to Nurse Station…';const epoch=++sessionEpoch;
  try{
   const j=await transport('station_resume',{pairing:pair});if(epoch!==sessionEpoch||document.hidden){if(j.token)void transport('station_lock',{token:j.token},true).catch(()=>{});return;}
   if(!j.token||j.office?.id!==stationOffice||j.today!==stationDay())throw Error('Station response invalid or date changed. Try again.');
@@ -76,8 +92,9 @@ function checkin(code){if(!allowed||busy||!discardOK()||!confirm('Confirm the st
 $('manual-form').onsubmit=e=>{e.preventDefault();checkin($('manual-code').value.trim());};$('search-form').onsubmit=async e=>{e.preventDefault();if(!allowed||busy)return;const q=$('search-q').value.trim(),n=++searchSeq;if(q.length<2)return;try{const j=await call('nurse_search',{q});if(!allowed||n!==searchSeq)return;const root=$('search-results');root.replaceChildren();for(const s of j.students){const row=el('div',null,'nurse-search-result');row.append(button(`${s.name} · ${s.grade||'—'} · ${s.osis}`,()=>{checkin(s.osis);}));root.append(row);}if(!j.students.length){root.append(el('p','No match. Enter a known card number in manual check-in.'));}}catch(err){if(allowed&&n===searchSeq)setStatus(err.message);}};
 // No staff cookies or session IDs; only the persistent pairing key is saved.
 $('pairing').parentElement.hidden=!!storedPair();
-if(!/^[a-f0-9-]{36}$/i.test(stationOffice))$('login-status').textContent='Open the office-specific Nurse Station link from your administrator.';
-else{$('retry-login').disabled=false;$('login-status').textContent=storedPair()?'Paired station ready. Connecting…':'Enter the device pairing key once. No daily code is needed.';}
+$('retry-login').disabled=false;
+if(!stationOffice)$('login-status').textContent='Office ID missing or invalid. Open My Offices → Nurse Station iPad → Open Nurse Station page. Use that exact link on this iPad.';
+else{$('login-status').textContent=storedPair()?'Paired station ready. Connecting…':'Enter the device pairing key once. No daily code is needed.';}
 let verifying=false;
 async function verifyAccess(){if(!allowed||verifying||document.hidden)return;if(today!==stationDay()){rollover();return;}verifying=true;const epoch=sessionEpoch;try{await transport('station_touch',{token});if(epoch!==sessionEpoch||!allowed)return;const j=await call('nurse_catalog');if(epoch===sessionEpoch&&allowed&&(j.today!==today||!j.offices?.some(o=>o.id===office)))lockStation('Access changed. Tap Resume station to verify pairing.');}catch{if(epoch===sessionEpoch&&allowed)lockStation('Cannot verify station access. Tap Resume station to reconnect.');}finally{verifying=false;}}
 setInterval(()=>{if(allowed&&today!==stationDay())rollover();},1000);
