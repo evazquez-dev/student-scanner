@@ -33,6 +33,7 @@
   <script src="./conferences-live.js?v=20261208-undo-completion-v1" defer></script> <!-- EAGLENEST_FASC_LIVE_HUB_V2 -->
   <script src="./conferences-support.js?v=20261207-arrivals-v2" defer></script> <!-- EAGLENEST_FASC_SUPPORT_DESK_V3 -->
   <script src="./conferences-followups.js?v=20261008-v6" defer></script> <!-- EAGLENEST_FASC_FOLLOWUPS_V4 -->
+  <script src="./conferences-rooms.js?v=20261209-live-rooms-v1" defer></script><!-- EAGLENEST_FASC_LIVE_ROOMS_V1 -->
   <script>(function(){try{var k='ss_theme_v1';var t=localStorage.getItem(k);if(!t)t=(matchMedia&&matchMedia('(prefers-color-scheme: light)').matches)?'light':'dark';document.documentElement.dataset.theme=t;}catch(e){}})();</script>
 <!-- EAGLENEST_FASC_REOPEN_NO_SHOW_V7 -->
 </head>
@@ -78,6 +79,7 @@
             <div class="toolbar adminOnly" id="eventAdminActions" hidden>
               <button id="editEventBtn" type="button">Edit event</button>
               <button id="manageStaffBtn" type="button">Staff lanes</button>
+              <button id="fascManageRoomsBtn" type="button">Conference rooms</button>
               <button id="generateSlotsBtn" class="primary" type="button">Generate / rebuild slots</button>
             </div>
           </div>
@@ -208,7 +210,7 @@
   <div id="staffModal" class="modalBackdrop" hidden>
     <section class="modal card" role="dialog" aria-modal="true">
       <div class="modalHead"><h2>Conference staff lanes</h2><button id="closeStaffModal" type="button">Close</button></div>
-      <p class="muted">Changing staff lanes removes unbooked slots. Once a scheduled booking exists, staff lanes are locked for safety.</p>
+      <p class="muted">Changing staff lanes removes unbooked slots. Once a scheduled booking exists, staff lanes are locked for safety. Use Conference rooms on Manage / Scheduling to edit locations without changing staff lanes.</p>
       <!-- EAGLENEST_FAMILY_CONFERENCE_STAFF_PICKER_V1 -->
       <div class="staffPickerField">
         <div class="staffPickerHead">
