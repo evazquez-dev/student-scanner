@@ -21,25 +21,13 @@
     finalOsis: [],
     today: null,
     periodOptions: [],
+    periodDetails: [],
+    excludedPeriods: [],
+    pipelineContext: null,
     myRosters: [] // EAGLENEST_MY_ROSTERS_CONSUMERS_V1
   };
 
-  // ---------- theme ----------
-  (function initTheme(){
-    const root = document.documentElement;
-    const key = 'ss_theme_v1';
-    const stored = localStorage.getItem(key);
-    const initial = stored || ((window.matchMedia && window.matchMedia('(prefers-color-scheme: light)').matches) ? 'light' : 'dark');
-    root.dataset.theme = initial;
-    const btn = $('themeToggle');
-    const refresh = () => { if (btn) btn.textContent = root.dataset.theme === 'light' ? 'Dark' : 'Light'; };
-    refresh();
-    btn?.addEventListener('click', () => {
-      root.dataset.theme = root.dataset.theme === 'light' ? 'dark' : 'light';
-      try { localStorage.setItem(key, root.dataset.theme); } catch {}
-      refresh();
-    });
-  })();
+  // EAGLENEST_ATTENDANCE_CORRECTIONS_V2: shared navigation owns theme initialization and toggling.
 
   function getStoredAdminSessionSid(){
     try {
@@ -306,15 +294,20 @@
       throw new Error('forbidden');
     }
 
-    const optsResp = await adminFetch('/admin/teacher_att/options', { method: 'GET' });
+    const optsResp = await adminFetch('/admin/excused/apply', {
+      method: 'POST', headers: {'content-type':'application/json'}, body: JSON.stringify({optionsOnly:true})
+    });
     const opts = await optsResp.json().catch(() => null);
-    if (!optsResp.ok || !opts?.ok) throw new Error(opts?.error || `teacher_att/options HTTP ${optsResp.status}`);
+    if (!optsResp.ok || !opts?.ok || !opts?.optionsOnly) throw new Error(opts?.error || `Attendance correction options HTTP ${optsResp.status}`);
 
     const rosterResp = await adminFetch('/admin/roster/all?limit=5000', { method: 'GET' });
     const rosterData = await rosterResp.json().catch(() => null);
     if (!rosterResp.ok || !rosterData?.ok) throw new Error(rosterData?.error || `roster/all HTTP ${rosterResp.status}`);
 
-    state.periodOptions = Array.isArray(opts.period_options) ? opts.period_options : [];
+    state.periodDetails = Array.isArray(opts.periodDetails) ? opts.periodDetails : [];
+    state.excludedPeriods = Array.isArray(opts.excludedPeriods) ? opts.excludedPeriods : [];
+    state.pipelineContext = opts.pipelineContext || null;
+    state.periodOptions = state.periodDetails.map(p => ({value:p.id,label:`${p.id} (${p.start}–${p.end}) · ${officialLabel(p.official)}`}));
     state.roster = (Array.isArray(rosterData.students) ? rosterData.students : []).map(s => ({
       osis: String(s.osis || ''),
       name: String(s.name || ''),
@@ -352,12 +345,49 @@
     if (current) startSel.value = current;
     endSel.value = '';
 
-    state.today = new Date().toLocaleDateString('en-CA', { timeZone: 'America/New_York' });
+    state.today = opts.date;
+    renderPeriodContext();
     $('todayLabel').textContent = state.today;
 
     renderRoster();
     computeFinalList();
     updateTargetDependentUI();
+  }
+
+  function officialLabel(kind){
+    return ({mapped:'PowerSchool mapped',local_only:'EagleNEST only',deferred:'PowerSchool deferred',practice:'Practice only'})[kind] || 'Mapping unconfirmed';
+  }
+  function renderPeriodContext(){
+    const el = $('periodContext'); if (!el) return;
+    const start = state.periodDetails.find(p => p.id === $('periodLocal')?.value);
+    const end = state.periodDetails.find(p => p.id === $('endPeriodLocal')?.value);
+    const selected = start ? state.periodDetails.filter(p => p.startMin >= start.startMin && (!end || p.startMin <= end.startMin)) : [];
+    const outside = state.excludedPeriods.map(p => `${p.id}: ${String(p.reason||'excluded').replace(/_/g,' ')}`);
+    el.textContent = [
+      `Local corrections: ${selected.map(p=>p.id).join(', ') || 'none'}`,
+      ...selected.map(p=>`${p.id}: ${officialLabel(p.official)} (${p.phase})`),
+      `Official day context: ${state.pipelineContext?.state || 'unavailable'} — ${String(state.pipelineContext?.reason || 'unconfirmed').replace(/_/g,' ')}`,
+      ...(outside.length ? [`Other bell periods excluded: ${outside.join('; ')}`] : [])
+    ].join('\n');
+  }
+  function resultContext(data){
+    const periods = Array.isArray(data?.targetPeriodDetails) ? data.targetPeriodDetails : [];
+    const lines = [
+      `Local periods: ${(data?.targetPeriods || []).join(', ') || 'none'}`,
+      ...periods.map(p=>`${p.id}: ${officialLabel(p.official)} · ${p.phase}${data.dryRun ? '' : ` · ${p.overridesApplied || 0} overrides`}`),
+      `Roster: ${data?.rosterStatus === 'unavailable' ? 'unavailable (unknown student count not evaluated)' : data?.rosterStatus || 'not reported'}`,
+      `PowerSchool context: ${data?.pipelineContext?.state || 'unconfirmed'} — ${String(data?.pipelineContext?.reason || '').replace(/_/g,' ')}`
+    ];
+    if (!data.dryRun) {
+      lines.unshift(({applied:'Local corrections applied',partial:'Partial result — review warnings',no_changes:'No overrides applied'})[data.completionStatus] || 'Correction response');
+      lines.push(`Local overrides: ${data.overridesApplied || 0}; EagleNEST-only: ${data.localOnlyApplied || 0}; mapped: ${data.mappedApplied || 0}; deferred: ${data.deferredApplied || 0}`);
+      if (data.pendingMappedRowsCount) lines.push(`${data.pendingMappedRowsCount} mapped rows await normal period finalization.`);
+      if (data.pastDeferredRowsCount) lines.push(`${data.pastDeferredRowsCount} elapsed rows were not sent: verify mapping and review/reapply official corrections if required.`);
+      if (data.deltaRowsCount) lines.push(`${data.deltaRowsCount} elapsed mapped rows sent to the GAS path; check the response for official processing.`);
+      if (!data.deltaRowsCount) lines.push('No immediate external submission attempted.');
+    }
+    if (data.excludedPeriods?.length) lines.push(`Excluded bell periods: ${data.excludedPeriods.map(p=>`${p.id} (${String(p.reason).replace(/_/g,' ')})`).join(', ')}`);
+    return lines.join('\n') + '\n\nDetails:\n';
   }
 
   function buildPayload(dryRun){
@@ -413,6 +443,10 @@
       periodRange: data?.endPeriodLocal ? `${data?.periodLocal} → ${data?.endPeriodLocal}` : `${data?.periodLocal} → EOD`,
       targetCodeLetter: data?.targetCodeLetter,
       targetPeriods: data?.targetPeriods,
+      targetPeriodDetails: data?.targetPeriodDetails,
+      excludedPeriods: data?.excludedPeriods,
+      pipelineContext: data?.pipelineContext,
+      rosterStatus: data?.rosterStatus,
       allStudents: !!data?.allStudents,
       requestedStudents: data?.requested,
       scannedRowsCount: data?.scannedRowsCount,
@@ -432,7 +466,7 @@
       unknownCount: data?.unknownCount || 0,
       noRoomCount: data?.noRoomCount || 0
     };
-    return formatJson(summary);
+    return resultContext(data) + formatJson(summary);
   }
 
   function summarizeApplyResponse(data){
@@ -443,10 +477,25 @@
       periodRange: data?.endPeriodLocal ? `${data?.periodLocal} → ${data?.endPeriodLocal}` : `${data?.periodLocal} → EOD`,
       targetCodeLetter: data?.targetCodeLetter,
       targetPeriods: data?.targetPeriods,
+      targetPeriodDetails: data?.targetPeriodDetails,
+      excludedPeriods: data?.excludedPeriods,
+      pipelineContext: data?.pipelineContext,
+      rosterStatus: data?.rosterStatus,
       allStudents: !!data?.allStudents,
       requestedStudents: data?.requested,
       studentsAffectedCount: data?.studentsAffectedCount,
       overridesApplied: data?.overridesApplied,
+      completionStatus: data?.completionStatus,
+      localOnlyApplied: data?.localOnlyApplied,
+      mappedApplied: data?.mappedApplied,
+      deferredApplied: data?.deferredApplied,
+      practiceApplied: data?.practiceApplied,
+      pendingMappedRowsCount: data?.pendingMappedRowsCount,
+      pastDeferredRowsCount: data?.pastDeferredRowsCount,
+      pastLocalOnlyRowsCount: data?.pastLocalOnlyRowsCount,
+      officialSubmission: data?.officialSubmission,
+      lockFailures: data?.lockFailures,
+      offCampusFailures: data?.offCampusFailures,
       lockSet: data?.lockSet,
       locksCleared: data?.locksCleared,
       offCampusApplied: data?.offCampusApplied,
@@ -470,7 +519,7 @@
       deltaRowsCount: data?.deltaRowsCount,
       gas: data?.gas
     };
-    return formatJson(summary);
+    return resultContext(data) + formatJson(summary);
   }
 
   async function submitAttendanceChange({ dryRun }){
@@ -499,7 +548,7 @@
       }
 
       if (dryRun) {
-        setScanResult(summarizeScanResponse(data), true);
+        setScanResult(summarizeScanResponse(data), data.rosterStatus !== "unavailable" && !(data.noRoomCount || data.unknownCount));
         if ((data.noRoomCount || 0) > 0 || (data.unknownCount || 0) > 0) {
           $('scanBox').textContent += '\n\nWarnings:\n' + formatJson({
             noRoomSample: (data.noRoomSample || []).slice(0, 20),
@@ -507,7 +556,7 @@
           });
         }
       } else {
-        setResult(summarizeApplyResponse(data), true);
+        setResult(summarizeApplyResponse(data), data.completionStatus === "applied" && !data.pastDeferredRowsCount);
         if ((data.rowErrorCount || 0) > 0 || (data.noRoomCount || 0) > 0 || (data.unknownCount || 0) > 0) {
           $('resultBox').textContent += '\n\nWarnings:\n' + formatJson({
             noRoomSample: (data.noRoomSample || []).slice(0, 20),
@@ -595,6 +644,8 @@
     $('osisText').addEventListener('input', () => computeFinalList());
     $('allStudents').addEventListener('change', () => { renderCounts(); renderPreview(); });
     $('targetCode').addEventListener('change', updateTargetDependentUI);
+    $('periodLocal').addEventListener('change', renderPeriodContext);
+    $('endPeriodLocal').addEventListener('change', renderPeriodContext);
 
     $('csvFile').addEventListener('change', async (ev) => {
       const file = ev.target.files && ev.target.files[0];

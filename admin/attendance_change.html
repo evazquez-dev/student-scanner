@@ -17,7 +17,7 @@
 
   <script src="./brand.js" defer></script>
   <script src="./nav.js" defer></script>
-  <script src="./attendance_change.js?v=20260602-el-option" defer></script>
+  <script src="./attendance_change.js?v=20261209-corrections-v2" defer></script>
 
   <style>
     :root{
@@ -132,7 +132,7 @@
   </style>
 </head>
 <body data-module="attendance_change">
-  <button id="themeToggle" class="pill" style="position:fixed;top:12px;right:12px;z-index:10000;">Theme</button>
+  <!-- EAGLENEST_ATTENDANCE_CORRECTIONS_V2: theme control is in the shared navigation. -->
 
   <div class="wrap">
     <div class="card">
@@ -186,6 +186,7 @@
           </div>
         </div>
 
+        <div id="periodContext" class="status hint" style="margin-top:10px;">Loading today’s attendance context…</div>
         <div style="height:10px;"></div>
         <div>
           <div class="hint" style="margin-bottom:6px;">Optional filter: only change rows currently in these attendance statuses. Leave all unchecked to apply regardless of current status.</div>
@@ -206,7 +207,7 @@
           <button id="resetOffCampusBtn" class="danger" type="button">Reset Selected Off Campus</button>
         </div>
         <div class="hint" style="margin-top:8px;">
-          If the selected period has already ended, changes for elapsed periods are patched into final attendance and pushed to GAS immediately.
+          Local corrections include assigned custom periods, even if they do not exist in PowerSchool. Elapsed local snapshots are patched if present; only elapsed periods with a verified official meeting mapping are sent to GAS. Future mapped periods follow normal finalization.
         </div>
         <div class="hint" style="margin-top:6px;">
           Reset Selected Off Campus is a correction tool. It pushes the selected students to Off Campus and clears today’s class-session scan history so they stop looking like they scanned in. It does not use All Students mode.
