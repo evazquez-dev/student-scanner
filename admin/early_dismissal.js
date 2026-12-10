@@ -166,7 +166,7 @@
       const controls = [];
       if (undoable) controls.push(`<button class="danger undoBtn" type="button" data-token="${esc(token)}"${busy ? ' disabled' : ''}>${busy ? 'Working...' : 'Undo'}</button>`);
       if (CAN_REVIEW && row.can_review && token) {
-        if (row.status === 'changed') {
+        if (row.status === 'changed' || row.pending_scan_at) { // EAGLENEST_ATTENDANCE_CORRECTIONS_V3_2
           controls.push(`<button class="reviewBtn" type="button" data-action="ignore_scan" data-token="${esc(token)}"${busy ? ' disabled' : ''}>Ignore Later Scan</button>`);
         }
         controls.push(`<button class="reviewBtn" type="button" data-action="confirm_return" data-token="${esc(token)}"${busy ? ' disabled' : ''}>Confirm Returned</button>`);
@@ -175,7 +175,7 @@
         ? `<div class="reviewActions">${controls.join('')}</div>`
         : `<span class="muted">${CAN_UNDO ? esc(row.undo_blocked_reason || '-') : 'View only'}</span>`;
       const reviewNote = row.review_action === 'ignored_scan'
-        ? `<div class="muted">Later entrance scan ignored for Live Location${row.reviewed_by ? ` by ${esc(row.reviewed_by)}` : ''}</div>`
+        ? `<div class="muted">Later scan ignored for Live Location${row.reviewed_by ? ` by ${esc(row.reviewed_by)}` : ''}</div>`
         : row.review_action === 'returned'
           ? `<div class="muted">Staff confirmed ${esc(fmtDateTime(row.reviewed_at))}</div>`
           : '';
@@ -186,7 +186,7 @@
         <td><strong>${esc(row.name || '-')}</strong><div class="muted mono">${esc(row.osis || '')}</div></td>
         <td><div>${esc(fmtDateTime(row.dismissal_when_iso || row.created_at))}</div><div class="muted mono">${esc(row.dismissal_when_iso || '')}</div></td>
         <td>${esc(row.reason || '-')}</td>
-        <td>${statusTag(row)}${reviewNote}${row.used_at ? `<div class="muted mono">${esc(fmtDateTime(row.used_at))}</div><div class="muted">${esc(row.used_by||'')}</div>` : ''}</td>
+        <td>${statusTag(row)}${row.pending_scan_at ? `<div class="muted">Protected scan at ${esc(fmtDateTime(row.pending_scan_at))} — review required</div>` : ''}${reviewNote}${row.used_at ? `<div class="muted mono">${esc(fmtDateTime(row.used_at))}</div><div class="muted">${esc(row.used_by||'')}</div>` : ''}</td>
         <td>${location}</td>
         <td>${action}</td>
       </tr>`;

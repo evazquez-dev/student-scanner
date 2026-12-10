@@ -139,7 +139,7 @@
       <h1 data-brand-title>EagleNEST — Attendance Change</h1>
       <div class="muted">
         Bulk-update attendance codes for a selected date range of periods. Choose <b>Absent</b>, <b>Present</b>, <b>Late</b>, <b>Excused Late</b>, or <b>Excused</b>.
-        Only <b>Excused (E)</b> creates a lock for remaining periods. You can also scan current statuses first and optionally apply changes only to specific current statuses.
+        Corrections affect classroom periods only. For A or E, choose return-sensitive corrections when a physical return should release affected future overrides. You can scan current statuses first and optionally apply changes only to specific statuses. <!-- EAGLENEST_ATTENDANCE_CORRECTIONS_V3_2 -->
       </div>
     </div>
 
@@ -161,7 +161,11 @@
           </label>
           <label class="row" style="gap:8px;">
             <input id="markOffCampus" type="checkbox" />
-            <span>Mark Off Campus (Absent or Excused only)</span>
+            <span>Mark Off Campus (A/E; release on return)</span>
+          </label>
+          <label class="row" style="gap:8px;">
+            <input id="returnSensitive" type="checkbox" />
+            <span>Release selected A/E overrides on physical return</span>
           </label>
         </div>
 
@@ -210,7 +214,7 @@
           Local corrections include assigned custom periods, even if they do not exist in PowerSchool. Elapsed local snapshots are patched if present; only elapsed periods with a verified official meeting mapping are sent to GAS. Future mapped periods follow normal finalization.
         </div>
         <div class="hint" style="margin-top:6px;">
-          Reset Selected Off Campus is a correction tool. It pushes the selected students to Off Campus and clears today’s class-session scan history so they stop looking like they scanned in. It does not use All Students mode.
+          Mark Off Campus also enables release on physical return; it preserves morning arrival and raw scan history. Without release enabled, selected A/E overrides remain fixed. Reset Selected Off Campus is a separate tool for incorrect live location/class-session records, not normal trip departures. It clears today’s operational class sessions, not raw scans or daily attendance. Active early dismissals are protected; their location and sessions will not be reset. It does not use All Students mode.
         </div>
       </div>
 

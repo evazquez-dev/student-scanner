@@ -495,31 +495,44 @@ function resetLazyTabs(){
   communicationsList.innerHTML = '<div class="loadingState">Open this tab to load communication history.</div>';
 }
 
-function applyScanCorrections(rows, corrections){
-  const source = Array.isArray(rows) ? rows.slice() : [];
-  const cutoffByDate = new Map();
-  for (const row of source) {
-    if (String(row?.allowed || '').toLowerCase() !== 'correction_reset_off_campus') continue;
-    const key = dateKeyNY(row?.whenISO);
-    if (!key) continue;
-    const prev = cutoffByDate.get(key);
-    if (!prev || String(row?.whenISO || '') > String(prev.whenISO || '')) cutoffByDate.set(key, row);
-  }
-  for (const correction of Array.isArray(corrections) ? corrections : []) {
-    const whenISO = String(correction?.whenISO || '').trim();
-    const key = String(correction?.date || '').trim() || dateKeyNY(whenISO);
-    if (!key || !whenISO) continue;
-    const prev = cutoffByDate.get(key);
-    if (!prev || whenISO > String(prev.whenISO || '')) cutoffByDate.set(key, { whenISO });
-  }
-  if (!cutoffByDate.size) return source;
-  return source.filter((row) => {
-    const key = dateKeyNY(row?.whenISO);
-    const cutoff = cutoffByDate.get(key);
-    if (!cutoff) return true;
-    if (String(row?.allowed || '').toLowerCase() === 'correction_reset_off_campus') return false;
-    return String(row?.whenISO || '') >= String(cutoff.whenISO || '');
+// EAGLENEST_ATTENDANCE_CORRECTIONS_V3_2: physical history is never cut off by a location correction.
+function annotatePhysicalScans(rows, corrections = []) {
+  const active = (Array.isArray(corrections) ? corrections : []).filter(c=>c && c.active !== false && c.reversed !== true);
+  const morning = loc => /^(front|rear) entrance \(morning\)$/i.test(String(loc || "").trim());
+  const daily = c => {
+    const t = String(c.type || "").trim().toLowerCase(), e = String(c.effect || "").trim().toLowerCase();
+    return (!t || t === "daily_attendance_correction") && (!e || e === "replace_daily_attendance_scan_time") &&
+      (t === "daily_attendance_correction" || e === "replace_daily_attendance_scan_time");
+  };
+  return (Array.isArray(rows) ? rows : []).map(row=>{
+    const notes = [];
+    if (String(row.allowed || "").toLowerCase() === "early_dismissal_preserved") notes.push("Early dismissal protected; scan retained for review");
+    if (String(row.logId || "").startsWith("DAC|") || ["daily_attendance_correction","correction_reset_off_campus"].includes(String(row.allowed || "").toLowerCase())) notes.push("Stored correction record; not a physical scan");
+    for (const c of active) {
+      if (daily(c)) {
+        const originalId = String(c.originalLogId || c.original_log_id || "");
+        const originalTime = String(c.originalWhenISO || c.original_when_iso || "");
+        if (morning(row.location) && ((originalId && originalId === String(row.logId || "")) || (originalTime && Date.parse(originalTime) === Date.parse(row.whenISO)))) notes.push("Daily arrival adjusted; original scan retained");
+        continue;
+      }
+      const type = String(c.type || "").toLowerCase();
+      const effect = String(c.effect || "").toLowerCase();
+      if (type === "early_dismissal_scan_ignored_for_live_location") {
+        const ignoredId = String(c.ignoredScanEventId || c.ignored_scan_event_id || "");
+        const logId = String(row.logId || "");
+        if (ignoredId && (logId === ignoredId || logId.endsWith("|evt=" + ignoredId))) notes.push("Ignored for live location by staff; scan retained");
+        continue;
+      }
+      if (!["excused_mark_off_campus","absent_mark_off_campus","reset_off_campus"].includes(type) || !["ignore_earlier_scans_for_date","location_transition_only"].includes(effect)) continue;
+      const date = String(c.date || "");
+      const cutoff = Date.parse(c.whenISO), stamp = Date.parse(row.whenISO);
+      if (date && date === dateKeyNY(row.whenISO) && Number.isFinite(cutoff) && Number.isFinite(stamp) && stamp < cutoff) notes.push("Before location correction; scan retained");
+    }
+    return {...row, correctionNote:[...new Set(notes)].join(" · ")};
   });
+}
+function applyScanCorrections(rows, corrections){
+  return annotatePhysicalScans(rows,corrections);
 }
 
 function scanResultLabel(row){
@@ -549,13 +562,13 @@ async function loadScans(force = false, seq = selectionSequence){
     const rows = applyScanCorrections(data.rows || [], data.corrections || [])
       .sort((a,b) => String(b?.whenISO || '').localeCompare(String(a?.whenISO || '')));
     scansCount.textContent = rows.length ? String(rows.length) : '';
-    scansMeta.textContent = `${rows.length} scan${rows.length === 1 ? '' : 's'} from ${start} through ${end}${data.truncated ? ' • result limit reached' : ''}`;
+    scansMeta.textContent = `${rows.length} scan${rows.length === 1 ? '' : 's'} from ${start} through ${end}${data.truncated ? ' • result limit reached' : ''} • ${Array.isArray(data.corrections) ? data.corrections.filter(c=>c && c.active !== false && c.reversed !== true).length : 0} active correction record(s) • refreshed ${new Date().toLocaleTimeString()}`;
     scansList.innerHTML = rows.length ? rows.map((row) => `<article class="listItem">
       <div class="listTop">
         <div><div class="listTitle">${esc(row.location || 'Unknown location')}</div><div class="listMeta">${esc(fmtDateTime(row.whenISO))}${row.periodId ? ` • Period ${esc(row.periodId)}` : ''}</div></div>
         <span class="pill info">${esc(scanResultLabel(row))}</span>
       </div>
-      <div class="listBody small">${row.source ? `Source: ${esc(row.source)}` : ''}${(row.device || row.deviceId) ? `${row.source ? ' • ' : ''}Device: ${esc(row.device || row.deviceId)}` : ''}</div>
+      <div class="listBody small">${row.source ? `Source: ${esc(row.source)}` : ''}${(row.device || row.deviceId) ? `${row.source ? ' • ' : ''}Device: ${esc(row.device || row.deviceId)}` : ''}${row.correctionNote ? ` • ${esc(row.correctionNote)}` : ''}</div>
     </article>`).join('') : '<div class="emptyState">No scanner activity was found in the recent 7-day window.</div>';
     tabLoads.scans.loaded = true;
   }catch(e){
@@ -749,7 +762,7 @@ function setActiveTab(name, { focus = false } = {}){
   if (focus) button.focus();
 
   const seq = selectionSequence;
-  if (requested === 'scans') loadScans(false, seq);
+  if (requested === 'scans') loadScans(true, seq);
   if (requested === 'behavior') loadBehaviorHistory(false, seq);
   if (requested === 'communications') loadCommunications(false, seq);
   document.dispatchEvent(new CustomEvent('eaglenest:student-lookup-tab-changed',{detail:{tab:requested,osis:selected?.osis||''}})); // EAGLENEST_STUDENT_LOOKUP_INCIDENTS_V2

@@ -13,6 +13,7 @@ async function loadWorker() {
     .replace("'./services/advisory-ownership.js'", JSON.stringify(pathToFileURL(path.join(path.dirname(workerPath),'services/advisory-ownership.js')).href))
     .replace("'./services/attendance-pipeline.js'", JSON.stringify(pathToFileURL(path.join(path.dirname(workerPath),'services/attendance-pipeline.js')).href))
     .replace("'./services/attendance-corrections-context.js'", JSON.stringify(pathToFileURL(path.join(path.dirname(workerPath),'services/attendance-corrections-context.js')).href))
+    .replace("'./services/attendance-correction-scope.js'", JSON.stringify(pathToFileURL(path.join(path.dirname(workerPath),'services/attendance-correction-scope.js')).href))
     .replace('export {\n', 'export {\n  allowedCorsOrigin_,\n  badAdminMutationOrigin_,\n  handleVisitorAdminRoute_,\n  handleVisitorKioskRoute_,\n  newVisitorPhotoId_,\n  parseReturningPassScan_,\n  readVisitorPhotoUpload_,\n  returningPhotoCurrent_,\n  sanitizeVisitorPatch_,\n  sanitizeVisitorVerification_,\n  visitorGasProfilePayload_,\n  visitorGasVisitPayload_,\n  visitorNycMonth_,\n  visitorPhotoKey_,\n');
   return import(`data:text/javascript;base64,${Buffer.from(src).toString('base64')}`);
 }

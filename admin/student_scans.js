@@ -147,21 +147,13 @@ function allowedType(allowed){
   return 'other';
 }
 
+// EAGLENEST_ATTENDANCE_CORRECTIONS_V3_2
 function isDailyAttendanceCorrection(c){
-  if (c?.active === false || c?.reversed === true) return false;
+  if (!c || c?.active === false || c?.reversed === true) return false;
   const type = String(c?.type || '').trim().toLowerCase();
   const effect = String(c?.effect || '').trim().toLowerCase();
-  const label = String(c?.label || '').trim().toLowerCase();
-  return type === 'daily_attendance_correction' ||
-    effect === 'replace_daily_attendance_scan_time' ||
-    label === 'daily attendance correction';
-}
-
-function isCutoffCorrectionRecord(c){
-  if (!c || isDailyAttendanceCorrection(c)) return false;
-  const effect = String(c?.effect || '').trim().toLowerCase();
-  if (effect) return effect === 'ignore_earlier_scans_for_date';
-  return true;
+  return (!type || type === 'daily_attendance_correction') && (!effect || effect === 'replace_daily_attendance_scan_time') &&
+    (type === 'daily_attendance_correction' || effect === 'replace_daily_attendance_scan_time');
 }
 
 function applyDailyAttendanceCorrections(rows, corrections = []){
@@ -203,7 +195,9 @@ function applyDailyAttendanceCorrections(rows, corrections = []){
       correctionLoggedAtISO: String(corr?.loggedAtISO || ''),
       correctionOriginalWhenISO: originalWhenISO,
       correctionCorrectedWhenISO: correctedWhenISO,
-      correctionAction: String(corr?.action || '')
+      correctionAction: String(corr?.action || ''),
+      correctionSource: String(corr?.source || ''),
+      correctionDate: String(corr?.date || '')
     };
 
     if (idx >= 0) {
@@ -236,39 +230,45 @@ function applyDailyAttendanceCorrections(rows, corrections = []){
   return out;
 }
 
-function applyCorrections(rows, corrections = []){
-  const correctedRows = applyDailyAttendanceCorrections(rows, corrections);
-  const cutoffByDate = new Map();
-
-  for (const r of correctedRows){
-    if (allowedType(r.allowed) !== 'correction') continue;
-    const dkey = dtParts(r.whenISO).dateKey;
-    const prev = cutoffByDate.get(dkey);
-    if (!prev || String(r.whenISO || '') > String(prev.whenISO || '')) {
-      cutoffByDate.set(dkey, r);
+// EAGLENEST_ATTENDANCE_CORRECTIONS_V3_2: physical history is never cut off by a location correction.
+function annotatePhysicalScans(rows, corrections = []) {
+  const active = (Array.isArray(corrections) ? corrections : []).filter(c=>c && c.active !== false && c.reversed !== true);
+  const morning = loc => /^(front|rear) entrance \(morning\)$/i.test(String(loc || "").trim());
+  const daily = c => {
+    const t = String(c.type || "").trim().toLowerCase(), e = String(c.effect || "").trim().toLowerCase();
+    return (!t || t === "daily_attendance_correction") && (!e || e === "replace_daily_attendance_scan_time") &&
+      (t === "daily_attendance_correction" || e === "replace_daily_attendance_scan_time");
+  };
+  return (Array.isArray(rows) ? rows : []).map(row=>{
+    const notes = [];
+    if (String(row.allowed || "").toLowerCase() === "early_dismissal_preserved") notes.push("Early dismissal protected; scan retained for review");
+    if (String(row.logId || "").startsWith("DAC|") || ["daily_attendance_correction","correction_reset_off_campus"].includes(String(row.allowed || "").toLowerCase())) notes.push("Stored correction record; not a physical scan");
+    for (const c of active) {
+      if (daily(c)) {
+        const originalId = String(c.originalLogId || c.original_log_id || "");
+        const originalTime = String(c.originalWhenISO || c.original_when_iso || "");
+        if (morning(row.location) && ((originalId && originalId === String(row.logId || "")) || (originalTime && Date.parse(originalTime) === Date.parse(row.whenISO)))) notes.push("Daily arrival adjusted; original scan retained");
+        continue;
+      }
+      const type = String(c.type || "").toLowerCase();
+      const effect = String(c.effect || "").toLowerCase();
+      if (type === "early_dismissal_scan_ignored_for_live_location") {
+        const ignoredId = String(c.ignoredScanEventId || c.ignored_scan_event_id || "");
+        const logId = String(row.logId || "");
+        if (ignoredId && (logId === ignoredId || logId.endsWith("|evt=" + ignoredId))) notes.push("Ignored for live location by staff; scan retained");
+        continue;
+      }
+      if (!["excused_mark_off_campus","absent_mark_off_campus","reset_off_campus"].includes(type) || !["ignore_earlier_scans_for_date","location_transition_only"].includes(effect)) continue;
+      const date = String(c.date || "");
+      const cutoff = Date.parse(c.whenISO), stamp = Date.parse(row.whenISO);
+      if (date && date === dtParts(row.whenISO).dateKey && Number.isFinite(cutoff) && Number.isFinite(stamp) && stamp < cutoff) notes.push("Before location correction; scan retained");
     }
-  }
-
-  for (const corr of corrections){
-    if (!isCutoffCorrectionRecord(corr)) continue;
-    const whenISO = String(corr?.whenISO || '').trim();
-    const dkey = String(corr?.date || '').trim() || (whenISO ? dtParts(whenISO).dateKey : '');
-    if (!dkey || !whenISO) continue;
-    const prev = cutoffByDate.get(dkey);
-    if (!prev || whenISO > String(prev.whenISO || '')) {
-      cutoffByDate.set(dkey, { whenISO, kvCorrection: true });
-    }
-  }
-
-  if (!cutoffByDate.size) return correctedRows;
-
-  return correctedRows.filter((r) => {
-    const dkey = dtParts(r.whenISO).dateKey;
-    const cutoff = cutoffByDate.get(dkey);
-    if (!cutoff) return true;
-    if (allowedType(r.allowed) === 'correction') return true;
-    return String(r.whenISO || '') >= String(cutoff.whenISO || '');
+    return {...row, correctionNote:[...new Set(notes)].join(" · ")};
   });
+}
+function applyCorrections(rows, corrections = []){
+  // Raw reporting preserves physical history; computeMorning handles explicit daily adjustments.
+  return annotatePhysicalScans(rows,corrections);
 }
 
 function setText(id, text){
@@ -432,20 +432,31 @@ function renderRoster(selectEl, roster, filterText){
   }
 }
 
-function computeMorning(rows){
+function computeMorning(rows, corrections = []){
   const byDate = new Map();
+  const excluded = new Set(['after_school_out','after_school_in','not_allowed','varied_out','early_dismissal_preserved']);
   for (const r of rows){
-    if (!isMorningLoc(r.location)) continue;
+    if (!isMorningLoc(r.location) || excluded.has(String(r.allowed || '').toLowerCase()) || String(r.logId || '').startsWith('DAC|')) continue;
     const dkey = dtParts(r.whenISO).dateKey;
     const cur = byDate.get(dkey);
     if (!cur || r.whenISO < cur.whenISO) byDate.set(dkey, r);
   }
-
+  const daily = (Array.isArray(corrections) ? corrections : []).filter(isDailyAttendanceCorrection)
+    .sort((a,b)=>String(a.loggedAtISO || a.verified_at_iso || '').localeCompare(String(b.loggedAtISO || b.verified_at_iso || '')));
+  const manual = daily.filter(c=>c.source !== 'attendance_outreach_verification');
+  const outreach = daily.filter(c=>c.source === 'attendance_outreach_verification');
+  for (const c of [...manual,...outreach]) {
+    const stamp = String(c.correctedWhenISO || c.corrected_when_iso || c.whenISO || '');
+    if (!Number.isFinite(Date.parse(stamp))) continue;
+    const date = String(c.date || dtParts(stamp).dateKey);
+    const cur = byDate.get(date);
+    if (c.source === 'attendance_outreach_verification' && cur && Date.parse(cur.whenISO) <= Date.parse(stamp)) continue;
+    byDate.set(date,{...(cur || {}),whenISO:stamp,location:cur?.location || c.locationLabel || c.location_label || 'Front Entrance (Morning)',isDailyAttendanceCorrection:true});
+  }
   const days = [...byDate.keys()].sort();
   const times = days.map(d => minutesSinceMidnight(byDate.get(d).whenISO));
   const avg = times.length ? (times.reduce((a,b)=>a+b,0)/times.length) : null;
-
-  return { days, byDate, avg };
+  return {days,byDate,avg};
 }
 
 function computeBathroom(rows){
@@ -670,7 +681,7 @@ function renderMorningTable(morning){
   const rows = morning.days.map(d => {
     const r = morning.byDate.get(d);
     const t = dtParts(r.whenISO).timeStr.slice(0,5);
-    return `<tr><td class="mono">${esc(d)}</td><td class="mono">${esc(t)}</td><td>${esc(r.location)}</td></tr>`;
+    return `<tr><td class="mono">${esc(d)}</td><td class="mono">${esc(t)}</td><td>${esc(r.location)}${r.isDailyAttendanceCorrection ? ' (Daily Attendance Correction)' : ''}</td></tr>`;
   }).join('');
 
   wrap.innerHTML = `
@@ -695,7 +706,7 @@ function renderRaw(rows){
       <td class="mono">${esc(r.allowed || '')}</td>
       <td class="mono">${esc(r.cls || '')}</td>
       <td class="mono">${esc(r.periodId || '')}</td>
-      <td class="mono">${esc(r.correctionLabel || r.source || '')}</td>
+      <td class="mono">${esc([r.correctionLabel || r.source || '',r.correctionNote || ''].filter(Boolean).join(' · '))}</td>
       <td class="mono">${esc(r.device || '')}</td>
     `;
     tb.appendChild(tr);
@@ -878,7 +889,7 @@ async function runReport(){
 
     const rowsRaw = Array.isArray(j.rows) ? j.rows : [];
     const corrections = Array.isArray(j.corrections) ? j.corrections : [];
-    const rows = applyCorrections(rowsRaw, corrections);
+    const rows = applyCorrections(rowsRaw, corrections); // physical history, not synthetic daily time
     const name = rows.find(x => x.name)?.name || '(name unknown)';
 
     document.getElementById('studentHeader').innerHTML =
@@ -890,7 +901,7 @@ async function runReport(){
     if (outEl) outEl.textContent = '';
 
     // Compute
-    const morning = computeMorning(rows);
+    const morning = computeMorning(rows, corrections);
     const bath = computeBathroom(rows);
     const courses = computeCourses(rows, bath);
     renderCoursesOverview(courses);

@@ -158,6 +158,8 @@
     const allowOffCampus = code === 'A' || code === 'E';
     offCampus.disabled = !allowOffCampus;
     if (!allowOffCampus) offCampus.checked = false;
+    const release = $('returnSensitive');
+    if (release) { release.disabled = !allowOffCampus; if (!allowOffCampus) release.checked = false; } // EAGLENEST_ATTENDANCE_CORRECTIONS_V3_2
   }
 
 
@@ -412,6 +414,7 @@
       endPeriodLocal: endPeriodLocal || undefined,
       targetCodeLetter,
       markOffCampus: !!$('markOffCampus').checked,
+      returnSensitive: !!$('returnSensitive')?.checked,
       allStudents,
       osisList,
       onlyIfCurrentCodes,
@@ -496,8 +499,9 @@
       officialSubmission: data?.officialSubmission,
       lockFailures: data?.lockFailures,
       offCampusFailures: data?.offCampusFailures,
-      lockSet: data?.lockSet,
-      locksCleared: data?.locksCleared,
+      returnSensitive: data?.returnSensitive,
+      returnSensitiveRows: data?.returnSensitiveRows,
+      dismissalLocationSkips: data?.dismissalLocationSkips,
       offCampusApplied: data?.offCampusApplied,
       filterActive: !!data?.filterActive,
       onlyIfCurrentCodes: data?.onlyIfCurrentCodes || [],
@@ -644,6 +648,7 @@
     $('osisText').addEventListener('input', () => computeFinalList());
     $('allStudents').addEventListener('change', () => { renderCounts(); renderPreview(); });
     $('targetCode').addEventListener('change', updateTargetDependentUI);
+    $('markOffCampus').addEventListener('change', updateTargetDependentUI);
     $('periodLocal').addEventListener('change', renderPeriodContext);
     $('endPeriodLocal').addEventListener('change', renderPeriodContext);
 
