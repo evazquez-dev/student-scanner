@@ -12,6 +12,8 @@
   let selectedLane='', searchDebounce=0, searchSeq=0, eventInitialized=false;
   let academicSeq=0, noteDirty=false, activeMeetingLocal='', notesRecorded=false, classLoaded=false;
   let liveMeetings=[],liveBackend='unknown',liveLoading=false;
+  // EAGLENEST_FASC_LIVE_RELIABILITY_V1
+  let meetingWriteBusy=false;
   const $l=(id)=>document.getElementById(id);
   const esc=(v)=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
   const sid=(v)=>String(v||'').replace(/\D/g,'').slice(0,20);
@@ -48,12 +50,35 @@
     const walkins=liveMeetings.map(m=>({
       booking_id:`live:${m.meeting_id}`,student_number:m.student_number,student_name:m.student_name,
       staff_email:m.host_email,staff_name:m.host_name,family_contact_name:m.family_contact_name,
-      status:m.status,_live:m,_slot:{start_iso:m.started_at_iso,end_iso:m.ended_at_iso||m.started_at_iso}
+      status:m.status,family_arrival:m.family_arrival,family_arrival_known:m.family_arrival_known,_live:m,_slot:{start_iso:m.started_at_iso,end_iso:m.ended_at_iso||m.started_at_iso}
     })).filter(ownBooking);
     return [...booked,...walkins].filter(b=>!selectedLane||b.staff_email===selectedLane)
       .sort((a,b)=>(a._slot?.start_iso||'').localeCompare(b._slot?.start_iso||''));
   }
   function selectedBooking(){return bookings().find(b=>b.booking_id===activeBookingId)||null;}
+  function applicableMeeting(student){
+    const rows=[...(bundle?.bookings||[]).filter(ownBooking).map(b=>({...b,_slot:slotFor(b)})),...liveMeetings.map(m=>({booking_id:`live:${m.meeting_id}`,student_number:m.student_number,staff_email:m.host_email,status:m.status,_live:m}))].filter(b=>sid(b.student_number)===sid(student));
+    const existing=rows.find(b=>b._live&&b.staff_email===me()&&['arrived','in_progress'].includes(b.status));
+    const booked=rows.find(b=>!b._live&&b.status==='scheduled'&&(b.staff_email===me()||(!admin()&&!proxy()&&ownBooking(b))));
+    return booked||existing||null;
+  }
+  function openApplicable(b){
+    if(selectedLane&&selectedLane!==b.staff_email){selectedLane='';if($l('fascLiveLane'))$l('fascLiveLane').value='';lanes();}
+    openBooking(b.booking_id);
+  }
+  function mayLeaveMeeting(){
+    if(meetingWriteBusy)return false;
+    return !noteDirty||confirm('You have unsaved conference notes. Select Cancel to stay and use Log discussion to save them, or OK to discard the unsaved changes.');
+  }
+  function arrivalLabel(b){
+    if(b.family_arrival_known===false)return 'Arrival status unavailable';if(!b.family_arrival_known)return '';
+    const a=b.family_arrival;
+    return a?.state==='present'?'Family checked in '+clock(a.arrived_at_iso):a?.state==='left'?'Family arrived '+clock(a.arrived_at_iso)+' · left '+clock(a.ended_at_iso):'Family not checked in';
+  }
+  window.addEventListener('beforeunload',e=>{if(noteDirty||meetingWriteBusy){e.preventDefault();e.returnValue='';}});
+  document.addEventListener('beforeinput',e=>{if(meetingWriteBusy&&e.target?.id==='fascLiveNotes')e.preventDefault();},true);
+  document.addEventListener('click',e=>{if(meetingWriteBusy&&e.target?.id==='fascLiveFollowup')e.preventDefault();},true);
+
   function roleNote(){return reportOnly()?'Leadership reporting is read-only. Your own appointments can be managed in your personal scope.':isAllLanes()?'Authorized schoolwide staff can choose a conference lane.':'Your scheduled appointments and delegated coverage appear here.';}
   function template(){
     const app=$l('app'),head=app?.querySelector('.pageHead');if(!app||!head)return;
@@ -70,21 +95,20 @@
     nav.insertAdjacentElement('afterend',root);
     // Reuse current module authorization: the full management page remains intact.
     $l('fascTabLive').addEventListener('click',()=>setMode('live'));
-    $l('fascTabManage').addEventListener('click',()=>setMode('manage'));
+    $l('fascTabManage').addEventListener('click',()=>{if(mayLeaveMeeting()){resetMeeting();setMode('manage');}});
     $l('fascLiveRefresh').addEventListener('click',refresh);
     $l('fascLiveQueueFilter').addEventListener('change',renderAgenda);
-    $l('fascLiveEvent').addEventListener('change',e=>$l('eventSelect').value=e.target.value, true);
-    $l('fascLiveEvent').addEventListener('change',()=>{eventInitialized=true;resetMeeting();liveMeetings=[];loadBundle($l('fascLiveEvent').value);});
-    $l('fascLiveLane').addEventListener('change',()=>{selectedLane=$l('fascLiveLane').value;resetMeeting();renderLive();});
+    $l('fascLiveEvent').addEventListener('change',()=>{if(!mayLeaveMeeting()){$l('fascLiveEvent').value=getEventId();return;}$l('eventSelect').value=$l('fascLiveEvent').value;eventInitialized=true;resetMeeting();liveMeetings=[];loadBundle($l('fascLiveEvent').value);});
+    $l('fascLiveLane').addEventListener('change',()=>{if(!mayLeaveMeeting()){$l('fascLiveLane').value=selectedLane;return;}selectedLane=$l('fascLiveLane').value;resetMeeting();renderLive();});
     $l('fascLiveScope').addEventListener('change',()=>{const native=$l('requirementReportingScopeSelect');if(native){native.value=$l('fascLiveScope').value;native.dispatchEvent(new Event('change'));}});
     $l('fascLiveGroup').addEventListener('change',()=>{groupMode=$l('fascLiveGroup').value;if(groupMode==='classes')loadGroupStudents();else renderStudents();});
     $l('fascLiveClass').addEventListener('change',loadGroupStudents);
     $l('fascLiveStudentSearch').addEventListener('input',()=>{clearTimeout(searchDebounce);searchDebounce=setTimeout(renderStudents,250);});
-    $l('fascLiveManageBooking').addEventListener('click',()=>setMode('manage',true));
-    $l('fascLiveAgenda').addEventListener('click',e=>{const btn=e.target.closest('button[data-booking]');if(btn)openBooking(btn.dataset.booking);});
-    $l('fascLiveStudentResults').addEventListener('click',e=>{const btn=e.target.closest('button[data-student]');if(btn)openStudent(btn.dataset.student,btn.dataset.name||'');});
+    $l('fascLiveManageBooking').addEventListener('click',()=>{if(mayLeaveMeeting()){resetMeeting();setMode('manage',true);}});
+    $l('fascLiveAgenda').addEventListener('click',e=>{const btn=e.target.closest('button[data-booking]');if(btn&&btn.dataset.booking!==activeBookingId&&mayLeaveMeeting())openBooking(btn.dataset.booking);});
+    $l('fascLiveStudentResults').addEventListener('click',e=>{const btn=e.target.closest('button[data-student]');if(btn&&mayLeaveMeeting()){const b=applicableMeeting(btn.dataset.student);if(b)openApplicable(b);else openStudent(btn.dataset.student,btn.dataset.name||'');}});
     $l('fascLiveMeeting').addEventListener('click',onMeetingClick);
-    $l('fascLiveMeeting').addEventListener('input',e=>{if(e.target.matches('textarea,input[type=checkbox]'))noteDirty=true;});
+    $l('fascLiveMeeting').addEventListener('input',e=>{if(e.target.matches('#fascLiveNotes,#fascLiveFollowup')){noteDirty=true;notesRecorded=false;}});
     const pref=new URL(location.href).searchParams.get('view');
     setMode(pref==='manage'?'manage':'live');
   }
@@ -106,7 +130,7 @@
     const preferred=req.scope?.key||previous;
     if([...sel.options].some(x=>x.value===preferred))sel.value=preferred;
   }
-  function renderMetrics(){const bs=bookings(), scheduled=bs.filter(b=>b.status==='scheduled');const now=Date.now();const upcoming=scheduled.filter(b=>new Date(b._slot?.end_iso||0).getTime()>=now).length;const complete=bs.filter(b=>b.status==='completed').length;const noShow=bs.filter(b=>b.status==='no_show').length;const current=scheduled.filter(b=>new Date(b._slot?.start_iso||0)<=now&&new Date(b._slot?.end_iso||0)>now).length+bs.filter(b=>['arrived','in_progress'].includes(b.status)).length;
+  function renderMetrics(){const bs=bookings(), scheduled=bs.filter(b=>b.status==='scheduled');const now=Date.now();const upcoming=scheduled.filter(b=>new Date(b._slot?.end_iso||0).getTime()>=now).length;const complete=bs.filter(b=>b.status==='completed').length;const noShow=bs.filter(b=>b.status==='no_show').length;const current=scheduled.filter(b=>b.live_started_at_iso&&!b.live_ended_at_iso||(new Date(b._slot?.start_iso||0)<=now&&new Date(b._slot?.end_iso||0)>now)).length+bs.filter(b=>['arrived','in_progress'].includes(b.status)).length;
     const items=[['Booked',scheduled.length],['Upcoming',upcoming],['Here / meeting',current],['Completed',complete],['No-show',noShow]];
     $l('fascLiveMetrics').innerHTML=items.map(([k,v])=>`<div class="fascLiveMetric"><b>${v}</b><span>${esc(k)}</span></div>`).join('');
     $l('fascLiveEventLabel').textContent=`${activeEvent()?.title||'Select an event'} • ${activeEvent()?.event_date||'—'} • ${roleNote()}`;
@@ -114,8 +138,8 @@
   }
   function renderAgenda(){const host=$l('fascLiveAgenda');if(!host)return;const rows=bookings().filter(x=>x.status!=='cancelled');const filter=$l('fascLiveQueueFilter').value;const filtered=rows.filter(x=>filter==='all'||(filter==='finished'?['completed','no_show'].includes(x.status):['scheduled','arrived','in_progress'].includes(x.status)));
     if(!filtered.length){host.innerHTML='<p class="muted">No appointments in this view. Use the student finder to prepare a walk-in or switch to Manage to book an open time.</p>';return;}
-    const now=Date.now();host.innerHTML=filtered.map(b=>{const time=new Date(b._slot?.start_iso||0).getTime(),end=new Date(b._slot?.end_iso||0).getTime();const isNow=b.status==='in_progress'||(b.status==='scheduled'&&time<=now&&end>now);const status=b.status==='completed'?'Completed':b.status==='no_show'?'No show':b.status==='arrived'?'Arrived':b.status==='in_progress'?'In progress':isNow?'Now':time>now?'Upcoming':'Past due';const st=b._slot?.start_iso||'';const lane=(b.staff_name||b.staff_email||'')+(b._live?' • '+b._live.meeting_kind+' walk-in':'');const open=b.booking_id===activeBookingId;
-      return `<button class="fascLiveAgendaItem ${open?'selected':''}" data-booking="${esc(b.booking_id)}" type="button"><span class="fascLiveAgendaTime">${esc(clock(st))}<small>${esc(relative(st))}</small></span><span class="fascLiveAgendaWho"><strong>${esc(b.student_name||b.student_number)}</strong><small>${esc(lane)}${b.family_contact_name?' • '+esc(b.family_contact_name):''}</small></span><span class="fascLiveQueueStatus ${b.status==='completed'?'done':isNow?'now':''}">${esc(status)}</span></button>`;
+    const now=Date.now();host.innerHTML=filtered.map(b=>{const time=new Date(b._slot?.start_iso||0).getTime(),end=new Date(b._slot?.end_iso||0).getTime();const running=b.status==='scheduled'&&!!b.live_started_at_iso&&!b.live_ended_at_iso;const isNow=running||b.status==='in_progress'||(b.status==='scheduled'&&time<=now&&end>now);const status=b.status==='completed'?'Completed':b.status==='no_show'?'No show':b.status==='arrived'?'Arrived':(running||b.status==='in_progress')?'In progress':isNow?'Now':time>now?'Upcoming':'Past due';const st=b._slot?.start_iso||'';const lane=(b.staff_name||b.staff_email||'')+(b._live?' • '+b._live.meeting_kind+' walk-in':'');const open=b.booking_id===activeBookingId;
+      return `<button class="fascLiveAgendaItem ${open?'selected':''}" data-booking="${esc(b.booking_id)}" type="button"><span class="fascLiveAgendaTime">${esc(clock(st))}<small>${esc(relative(st))}</small></span><span class="fascLiveAgendaWho"><strong>${esc(b.student_name||b.student_number)}</strong><small>${esc(lane)}${b.family_contact_name?' • '+esc(b.family_contact_name):''}</small>${arrivalLabel(b)?`<small>${esc(arrivalLabel(b))}</small>`:''}${running?`<small>Started ${esc(clock(b.live_started_at_iso))} · ${esc(b.live_started_by||'')}</small>`:''}</span><span class="fascLiveQueueStatus ${b.status==='completed'?'done':isNow?'now':''}">${esc(status)}</span></button>`;
     }).join('');
   }
   function renderLeadership(){const section=$l('fascLiveLeadership');const host=$l('fascLiveTeamRows');const rows=bundle?.requirement?.advisor_progress||[];section.hidden=!rows.length||(!admin()&&!['grade','department','school'].includes(String(bundle?.requirement?.scope?.type||'')));if(section.hidden)return;
@@ -126,7 +150,7 @@
   function meetingMarkup(b,studentName,osis){const s=b?(b._live?b._slot:slotFor(b)):null;const state=b?.status||'';const isScheduled=['scheduled','arrived','in_progress'].includes(state),selected=!!b;const canStatus=selected&&canOperate(b);const canReopen=selected&&state==='no_show'&&canOperate(b);const canUndo=canUndoCompletion(b); // EAGLENEST_FASC_REOPEN_NO_SHOW_V7
     const phone=b?.family_phone||'';const safePhone=String(phone).replace(/[^\d+]/g,'');
     return `<div class="fascLiveSelectedStudent"><h3>${esc(studentName||osis)}</h3><p class="muted small">${osis?'OSIS '+esc(osis):''} ${selected?' • '+esc(clock(s?.start_iso))+'–'+esc(clock(s?.end_iso))+' • '+esc(b?.staff_name||b?.staff_email||''):''}</p>${selected?`<p>${esc(b?.family_contact_name||'Family contact not specified')}${b?.family_relationship?' • '+esc(b.family_relationship):''} ${safePhone?`<a href="tel:${esc(safePhone)}">${esc(phone)}</a>`:''}</p>`:''}</div>
-    <div class="fascLiveMeetingActions"><button data-meeting="lookup" type="button">Full student lookup ↗</button><button data-meeting="contacts" type="button">Student Contacts ↗</button>${!selected?`<button data-meeting="book" type="button">Book available time</button>${liveBackend==='ready'&&canWalkIn()?`<label class="fascLiveKindLabel">Meeting type<select id="fascLiveNewKind"><option value="general">General walk-in</option><option value="subject">Subject / class</option><option value="advisor">Advisor</option><option value="support">Counselor / Dean</option></select></label><button data-meeting="walkin" type="button" class="primary">Start walk-in meeting</button>`:''}`:''}${canStatus&&isScheduled?`<button data-meeting="begin" type="button">${b._live?(b.status==='in_progress'?'Meeting in progress':'Start conversation'):(activeMeetingLocal===b.booking_id?'Meeting opened here':'Open meeting')}</button><button data-meeting="no_show" type="button">No show</button>`:''}${canReopen?'<button data-meeting="reopen" type="button" class="primary">Reopen — family arrived late</button>':''}${canUndo?'<button data-meeting="undo_completion" type="button">Undo completion</button><span class="muted small">Saved communications and notes are retained.</span>':''}</div>
+    <div class="fascLiveMeetingActions"><button data-meeting="lookup" type="button">Full student lookup ↗</button><button data-meeting="contacts" type="button">Student Contacts ↗</button>${!selected?`<button data-meeting="book" type="button">Book available time</button>${liveBackend==='ready'&&canWalkIn()?`<label class="fascLiveKindLabel">Meeting type<select id="fascLiveNewKind"><option value="general">General walk-in</option><option value="subject">Subject / class</option><option value="advisor">Advisor</option><option value="support">Counselor / Dean</option></select></label><button data-meeting="walkin" type="button" class="primary">Start walk-in meeting</button>`:''}`:''}${canStatus&&isScheduled?`<button data-meeting="begin" type="button">${b._live?(b.status==='in_progress'?'Meeting in progress':'Start conversation'):(b.live_started_at_iso?'Resume conference':'Start conference')}</button><button data-meeting="no_show" type="button">No show</button>`:''}${canReopen?'<button data-meeting="reopen" type="button" class="primary">Reopen — family arrived late</button>':''}${canUndo?'<button data-meeting="undo_completion" type="button">Undo completion</button><span class="muted small">Saved communications and notes are retained.</span>':''}</div>
     <section id="fascEnhancedHandoff" hidden></section>
     <details class="fascLiveAcademics" open><summary><strong>Grades &amp; attendance</strong></summary><div id="fascLiveAcademic">Loading authorized student overview…</div></details>
     <section id="fascEnhancedCredits" hidden></section>
@@ -158,19 +182,29 @@
   function studentContactsLink(){if(!activeStudent)return '';const url=new URL('./student_contacts.html',location.href);url.searchParams.set('osis',activeStudent.osis);return url.toString();}
   function lookupLink(){if(!activeStudent)return '';const url=new URL('./student_view.html',location.href);url.searchParams.set('osis',activeStudent.osis);return url.toString();}
   async function onMeetingClick(e){const button=e.target.closest('button[data-meeting]');if(!button||!activeStudent)return;const action=button.dataset.meeting,booking=selectedBooking();
+    if(meetingWriteBusy)return;
     if(action==='lookup'){window.open(lookupLink(),'_blank','noopener');return;}
     if(action==='contacts'){window.open(studentContactsLink(),'_blank','noopener');return;}
-    if(action==='book'){await openBookingTools();return;}
+    if(action==='book'){if(mayLeaveMeeting())await openBookingTools();return;}
     if(action==='walkin'){await createLiveMeeting();return;}
-    if(action==='begin'&&booking?._live){if(booking.status==='arrived')await saveLiveMeeting(booking,'in_progress');return;}
-    if(action==='begin'){if(booking?.status==='scheduled'){activeMeetingLocal=booking.booking_id;button.textContent='Meeting opened here';noteStatus('Meeting open on this device only. Completion will be saved to EagleNEST.');}return;}
+    if(action==='begin'&&booking?._live){if(booking.status==='arrived'){meetingWriteBusy=true;try{await saveLiveMeeting(booking,'in_progress');}finally{meetingWriteBusy=false;}}return;}
+    if(action==='begin'){
+      if(booking?.status!=='scheduled'||!canAct(booking)||meetingWriteBusy)return;
+      if(booking.live_started_at_iso){noteStatus('Conference already started. Continue the conversation.','ok');return;}
+      meetingWriteBusy=true;button.disabled=true;
+      try{const r=await api('/admin/conferences/booking/status',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({booking_id:booking.booking_id,status:'start_live'})});
+        if(r.booking){const i=bundle.bookings.findIndex(b=>b.booking_id===booking.booking_id);if(i>=0)bundle.bookings[i]={...bundle.bookings[i],...r.booking};}
+        button.textContent='Resume conference';renderAgenda();renderMetrics();noteStatus('Conference started and saved.','ok');
+      }catch(error){noteStatus('Could not start conference: '+error.message,'error');}finally{meetingWriteBusy=false;button.disabled=false;}
+      return;
+    }
     if(action==='undo_completion'){if(!canUndoCompletion(booking))return;if(!confirm(`Undo completion for ${booking.student_name}? Saved notes and communications will remain.`))return;await undoCompletion(booking);return;}
     if(action==='reopen'){if(!canReopenBooking(booking))return;if(!confirm(`Reopen the no-show for ${booking.student_name} because the family arrived late?`))return;if(booking._live)await reopenLiveMeeting(booking);else await setBookingStatus(booking,'reopen');return;}
-    if(action==='no_show'){if(!booking||!canAct(booking))return;if(!confirm(`Mark ${booking.student_name} as a no-show?`))return;if(booking._live)await saveLiveMeeting(booking,'no_show');else await setBookingStatus(booking,'no_show');return;}
-    if(action==='complete_only'){if(!booking||!canAct(booking))return;if(!confirm(($l('fascLiveNotes')?.value||'').trim()?'There are unsaved notes. Complete WITHOUT saving those notes?':`Mark ${booking.student_name} complete without notes?`))return;if(booking._live)await saveLiveMeeting(booking,'completed',true);else await setBookingStatus(booking,'completed');return;}
+    if(action==='no_show'){if(!booking||!canAct(booking))return;if(!confirm(`Mark ${booking.student_name} as a no-show?`))return;meetingWriteBusy=true;try{if(booking._live)await saveLiveMeeting(booking,'no_show');else await setBookingStatus(booking,'no_show');}finally{meetingWriteBusy=false;}return;}
+    if(action==='complete_only'){if(!booking||!canAct(booking))return;if(!confirm(($l('fascLiveNotes')?.value||'').trim()?'There are unsaved notes. Complete WITHOUT saving those notes?':`Mark ${booking.student_name} complete without notes?`))return;meetingWriteBusy=true;try{if(booking._live)await saveLiveMeeting(booking,'completed',true);else await setBookingStatus(booking,'completed');}finally{meetingWriteBusy=false;}return;}
     if(action==='complete'&&(!canAct(booking)||!confirm(`Mark ${booking.student_name} complete?`)))return;
     if(action==='log'&&booking?.status==='completed')return;
-    if(action==='log'||action==='complete'){if(booking?._live)await saveLiveMeeting(booking,action==='complete'?'completed':booking.status);else await logDiscussion(action==='complete',booking);}
+    if(action==='log'||action==='complete'){meetingWriteBusy=true;try{if(booking?._live)await saveLiveMeeting(booking,action==='complete'?'completed':booking.status);else await logDiscussion(action==='complete',booking);}finally{meetingWriteBusy=false;}}
   }
   function canAct(b){return !!b&&(b._live?['arrived','in_progress'].includes(b.status):b.status==='scheduled')&&canOperate(b);}
   // EAGLENEST_FASC_UNDO_COMPLETION_V1
@@ -238,21 +272,22 @@
     }finally{liveLoading=false;}
   }
   async function createLiveMeeting(){
-    if(!activeStudent||liveBackend!=='ready'||!canWalkIn())return;
+    if(!activeStudent||liveBackend!=='ready'||!canWalkIn()||meetingWriteBusy)return;
+    const existing=applicableMeeting(activeStudent.osis);if(existing){if(mayLeaveMeeting())openApplicable(existing);return;}
     const kind=$l('fascLiveNewKind')?.value||'general';
     const host=kind==='general'||proxy()?me():selectedLane||me();
     if(kind==='general'||proxy()){selectedLane='';if($l('fascLiveLane'))$l('fascLiveLane').value='';lanes();}
     const button=$l('fascLiveMeeting').querySelector('[data-meeting="walkin"]');
-    if(button)button.disabled=true;
+    if(button)button.disabled=true;meetingWriteBusy=true;
     noteStatus('Starting secure walk-in record…');
     try{
-      const body={event_id:getEventId(),student_number:activeStudent.osis,student_name:activeStudent.name,host_email:host,meeting_kind:kind,status:'arrived'};
+      const body={event_id:getEventId(),student_number:activeStudent.osis,student_name:activeStudent.name,host_email:host,meeting_kind:kind,status:'arrived',notes:($l('fascLiveNotes')?.value||'').trim(),follow_up_needed:$l('fascLiveFollowup')?.checked===true};
       const created=await api('/admin/conferences/live/save',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify(body)});
-      if(created.meeting?.meeting_id){liveMeetings=[...liveMeetings.filter(x=>x.meeting_id!==created.meeting.meeting_id),created.meeting];renderLive();openBooking(`live:${created.meeting.meeting_id}`);}
+      if(created.meeting?.meeting_id){noteDirty=false;liveMeetings=[...liveMeetings.filter(x=>x.meeting_id!==created.meeting.meeting_id),created.meeting];renderLive();openBooking(`live:${created.meeting.meeting_id}`);if(created.reused&&(body.notes||body.follow_up_needed)){const n=$l('fascLiveNotes');if(n&&body.notes)n.value=[n.value,body.notes].filter(Boolean).join('\n');if(body.follow_up_needed&&$l('fascLiveFollowup'))$l('fascLiveFollowup').checked=true;noteDirty=true;}}
       fetchLiveMeetings().catch(()=>{});
       showStatus(`${activeStudent?.name||'Student'} checked in for a ${kind} meeting.`, 'ok');
-    }catch(error){noteStatus(`Walk-in not created: ${error.message}. Verify the student is in your authorized roster and the event is active.`,'error');}
-    finally{if(button)button.disabled=false;}
+    }catch(error){if(error.message==='conference_existing_appointment_open_instead'){await refresh();noteStatus('Existing appointment found. Select it from your queue; unsaved notes remain here.','error');}else noteStatus(`Walk-in not created: ${error.message}. Verify the student is in your authorized roster and the event is active.`,'error');}
+    finally{meetingWriteBusy=false;if(button)button.disabled=false;}
   }
   async function saveLiveMeeting(b,nextStatus,withoutNotes=false){
     if(!b?._live||!canAct(b))return;
@@ -300,22 +335,20 @@
   async function startWatchWalkIn({event_id,student_number,student_name}={}){
     if(watchStartBusy||preview())return false;
     if(event_id!==getEventId()||!canWalkIn())throw Error('Select the active conference in Live View first.');
-    if(noteDirty&&!confirm('Open a different family? Unsaved discussion notes will be lost.'))return false;
+    if(!mayLeaveMeeting())return false;
     watchStartBusy=true;
     try{
       selectedLane='';if($l('fascLiveLane'))$l('fascLiveLane').value='';setMode('live');lanes();
       await fetchLiveMeetings();
-      const student=sid(student_number),available=bookings().filter(b=>sid(b.student_number)===student);
-      const existing=available.find(b=>b._live&&b.staff_email===me()&&['arrived','in_progress'].includes(b.status));
-      const scheduled=available.find(b=>!b._live&&b.status==='scheduled'&&(!proxy()||b.staff_email===me())&&(b.staff_email===me()||(!admin()&&!proxy()&&ownBooking(b))));
-      if(existing||scheduled){openBooking((existing||scheduled).booking_id);$l('fascLiveMeeting')?.scrollIntoView({behavior:'smooth',block:'start'});return true;}
+      const student=sid(student_number),existing=applicableMeeting(student);
+      if(existing){openApplicable(existing);$l('fascLiveMeeting')?.scrollIntoView({behavior:'smooth',block:'start'});return true;}
       if(liveBackend!=='ready')throw Error('Live meeting service is unavailable.');
       openStudent(student,student_name);const kind=$l('fascLiveNewKind');if(kind)kind.value='general';
       await createLiveMeeting();return true;
     }finally{watchStartBusy=false;}
   }
-  function init(){if(initialized)return;initialized=true;template();const previous=renderBundle;renderBundle=function(){previous();onBundle();};
-    window.EagleNESTFaSCLiveHub=Object.freeze({refresh,startWatchWalkIn,showLive:()=>setMode('live'),showManage:()=>setMode('manage'),
+  function init(){if(initialized)return;initialized=true;template();const loadOriginal=loadBundle;loadBundle=async function(eventId,...args){if(getEventId()&&eventId!==getEventId()){if(!mayLeaveMeeting()){if($l('eventSelect'))$l('eventSelect').value=getEventId();if($l('fascLiveEvent'))$l('fascLiveEvent').value=getEventId();return;}resetMeeting();liveMeetings=[];}return loadOriginal.call(this,eventId,...args);};const previous=renderBundle;renderBundle=function(){previous();onBundle();};
+    window.EagleNESTFaSCLiveHub=Object.freeze({refresh,startWatchWalkIn,showLive:()=>setMode('live'),showManage:()=>{if(mayLeaveMeeting()){resetMeeting();setMode('manage');}},
       // EAGLENEST_FASC_FOLLOWUPS_V4: return source IDs only for current authorized meeting.
       getFollowupContext:()=>{const b=selectedBooking();return b&&activeStudent?.osis?{
         event_id:getEventId(),source_kind:b._live?'live':'scheduled',
