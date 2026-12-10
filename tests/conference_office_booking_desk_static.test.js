@@ -49,13 +49,13 @@ assert.match(route, /gtlStatusGrant = gtlBookingProxy && \(await assertGtlConfer
 // EAGLENEST_FASC_UNDO_COMPLETION_V1_TEST_FIX: preserve the booking-only guard and
 // verify that completion corrections cannot inherit office/GTL booking privileges.
 assert.match(route, /const undoCompletion = String\(body\?\.status \|\| ''\) === 'undo_completion';/);
-assert.match(route, /if \(undoCompletion && bookingProxy && !isAdmin\) return jsonUsingBaseHeaders\(accessResponse, \{ ok:false, error:'conference_undo_booking_proxy_forbidden' \}, 403\);/);
+assert.match(route, /undoCompletion \? 'conference_undo_booking_proxy_forbidden'/);
 // EAGLENEST_FASC_LIVE_RELIABILITY_BOOKING_DESK_TEST_FIX_V1
 // Start is a separate action and must never inherit booking-desk authority.
 assert.match(route, /const startLive = String\(body\?\.status \|\| ''\) === 'start_live';/);
-assert.match(route, /if \(startLive && bookingProxy && !isAdmin\) return jsonUsingBaseHeaders\(accessResponse,\s*\{ok:false,error:'conference_live_booking_proxy_forbidden'\},403\);/);
-assert.match(route, /if \(!undoCompletion && !startLive && \(bookingProxy \|\| gtlStatusGrant\) && !\['cancelled','reopen'\]\.includes\(String\(body\?\.status \|\| ''\)\)\)/);
-assert.match(route, /isAdmin \|\| \(!undoCompletion && !startLive && \(bookingProxy \|\| gtlStatusGrant\)\),\s*body\?\.expected_updated_at_iso/);
+assert.match(route, /startLive \? 'conference_live_booking_proxy_forbidden'/);
+assert.match(route, /const proxyStatusAllowed = \['cancelled','reopen'\]\.includes\(String\(body\?\.status \|\| ''\)\)/);
+assert.match(route, /isAdmin \|\| \(proxyStatusAllowed && \(bookingProxy \|\| gtlStatusGrant\)\),\s*body\?\.expected_updated_at_iso/);
 assert.match(route, /result\.completion_undone \? 'conference_booking_completion_undone'/);
 const bookingService = read('cf-redcake/red-cake-77d5/src/services/family-conferences.js');
 assert.match(bookingService, /if \(nextStatus === 'reopen'\)/);
