@@ -604,6 +604,7 @@
           { key:'device_management', access_key:'super_admin', label:'Device Management', href:'./device_management.html', description:'Chromebook inventory, in-house repairs and permanent loaner history' },
           { key:'access_control', label: MODULES.access_control || 'Access Control', href:'./access_control.html', description:'Role policies, individual overrides, effective access and audit' }, // EAGLENEST_ACCESS_CONTROL_V1
           { key:'admin_roles', label: MODULES.admin_roles || 'Role Sources', href:'./admin_roles.html', description:'Manage upstream role and allowlist memberships' },
+          { key:'diagnostic_reports', access_key:'super_admin', label:'Diagnostic Reports', href:'./diagnostic_reports.html', description:'Review staff-submitted technical errors and manage diagnostic settings' }, // EAGLENEST_HELP_DIAGNOSTICS_V1
           { key:'admin_dashboard', label: MODULES.admin || 'System Administration', href:'./index.html', description:'System mode and configuration' },
         ]
       }
@@ -638,6 +639,7 @@
     // Legacy fallbacks are used only during staggered frontend/Worker deployment.
     const visibleByAccess = (it) => {
       const can = access?.can || {};
+      if(it.key==='diagnostic_reports')return !DEMO_MODE&&access?.role==='super_admin'&&can.super_admin===true&&!access?.view_as?.active&&!access?.view_as?.read_only;
       if(it.key==='counselor_academic'||it.key==='academic_programming'){const role=String(access?.role||'').trim().toLowerCase();if(role==='super_admin'&&can.super_admin===true)return true;if(can[it.key==='counselor_academic'?'academic_counseling_read':'academic_programming_read']===true)return true;if(can.counselor_dashboard!==true)return false;return role==='admin'?can.counselor_admin_review===true&&can.counselor_admin_review_academic===true:can.counselor_notes===true&&can.counselor_academic===true;}
       if(it.key==='shared_student_lists')return can.hallway===true&&can.shared_student_lists_view===true;
       if (Object.prototype.hasOwnProperty.call(can, it.key)) return can[it.key] === true;
@@ -735,6 +737,9 @@
           section: section.title
         }))
     );
+    if (!DEMO_MODE && access?.email && access.email!=='token@internal' && !access?.view_as?.active && !access?.view_as?.read_only) {
+      globalSearchPages.push({key:'help_diagnostics',label:'Help & Diagnostics',href:'./help_diagnostics.html',description:'Support, technical errors, send diagnostic report',section:'Help'});
+    }
     window.EAGLENEST_GLOBAL_SEARCH_CONTEXT = {
       brand: BRAND,
       access,
@@ -742,6 +747,16 @@
       adminFetch
     };
 
+    // EAGLENEST_HELP_DIAGNOSTICS_V1 — inbox badge, independent of optional browser push.
+    if (access?.role==='super_admin' && access?.can?.super_admin===true && !DEMO_MODE && !access?.view_as?.active && !access?.view_as?.read_only) {
+      const diagnosticsLabel=linksWrap.querySelector('a[href="./diagnostic_reports.html"] span');
+      if(diagnosticsLabel){
+        const refreshDiagnosticCount=async()=>{if(document.hidden)return;try{const r=await adminFetch('/admin/help_diagnostics?action=count');const j=await r.json();if(r.ok&&j.ok)diagnosticsLabel.textContent='Diagnostic Reports'+(j.count?' ('+Number(j.count)+' new)':'');}catch{}};
+        void refreshDiagnosticCount();
+        const diagnosticsTimer=setInterval(refreshDiagnosticCount,120000);
+        window.addEventListener('pagehide',()=>clearInterval(diagnosticsTimer),{once:true});
+      }
+    }
     if (!document.getElementById('eaglenestGlobalSearchStyle')) {
       const style = document.createElement('link');
       style.id = 'eaglenestGlobalSearchStyle';
@@ -880,6 +895,7 @@
       if (!DEMO_MODE) {
         try { await adminFetch('/admin/session/logout', { method: 'POST' }); } catch {}
       }
+      window.EagleNESTDiagnostics?.reset();
       clearStoredAdminSessionSid();
       location.reload();
     });
@@ -1026,6 +1042,7 @@
     for (let i = 0; i < 40; i++) {
       const access = await getAccess();
       if (access?.ok) {
+        void window.EagleNESTDiagnostics?.configure(access,adminFetch);
         const esas = await refreshEsasTakeover();
         if (esas?.active === true && esas?.incident?.incident_id) return;
         await hydrateAfterSchoolAuditAccess(access);
