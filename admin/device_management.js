@@ -10,8 +10,10 @@
   if(!borrowing)throw new Error('Device borrowing module failed to load');
   // EAGLENEST_DEVICE_STUDENT_SEARCH_V1
   const studentPicker=window.EAGLENEST_DEVICE_STUDENT_PICKER_V1;
+  const parentFollowups=window.EAGLENEST_PARENT_FOLLOWUPS; // EAGLENEST_DEVICE_PARENT_FOLLOWUPS_V1
   if(!studentPicker)throw new Error('Device student picker script failed to load');
   const h = v => String(v ?? '').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+  const parentFollowupSlot=osis=>/^\d{9}$/.test(String(osis||''))?`<section data-parent-followup-osis="${h(osis)}"></section>`:'';
   const sid=()=>window.EAGLENEST_AUTH?.getSid?.()||'';
   const nice=(value)=>{if(!value)return '—';const d=new Date(value);return Number.isFinite(d.getTime())?d.toLocaleString('en-US',{dateStyle:'medium',timeStyle:'short',timeZone:'America/New_York'}):String(value)};
   const label=s=>String(s||'').replaceAll('_',' ').replace(/\b\w/g,x=>x.toUpperCase());
@@ -64,6 +66,7 @@
       ['Missing devices',summary.missing],['Active temporary loans',summary.active_loaners]
     ].map(([title,count])=>`<article class="dmStat"><small>${h(title)}</small><b>${h(count)}</b></article>`).join('');
     render();
+    parentFollowups?.refreshAll();
   }
   function setTab(tab){state.tab=tab;document.querySelectorAll('[data-tab]').forEach(b=>b.classList.toggle('active',b.dataset.tab===tab));render();}
   let technologyPanel=null,technologyReadOnly=false; // EAGLENEST_TECHNOLOGY_QUEUE_V22
@@ -72,7 +75,7 @@
       if(technologyPanel){technologyPanel.refresh();return;}
       $('dmPane').replaceChildren();const root=document.createElement('section');$('dmPane').append(root);
       const bridge=(path,init={})=>api(path,init.method||'GET',init.body?JSON.parse(init.body):undefined);
-      technologyPanel=window.EAGLENEST_TECH_QUEUE.mount(root,{api:bridge,surface:'device_management',readOnly:technologyReadOnly,openStudent:showStudent,openDevice:deviceDetails,openTicket:ticketDetails});return;
+      technologyPanel=window.EAGLENEST_TECH_QUEUE.mount(root,{api:bridge,surface:'device_management',readOnly:technologyReadOnly,openStudent:showStudent,openDevice:deviceDetails,openTicket:ticketDetails,mountParentFollowup:(el,osis)=>parentFollowups?.mountQueue(el,osis)});return;
     }
     if(technologyPanel){technologyPanel.destroy();technologyPanel=null;}
     if(state.tab==='queue')renderQueue();else if(state.tab==='inventory')renderInventory();else if(state.tab==='students')renderStudent();else if(state.tab==='stations')renderStations();else renderCarts();}
@@ -175,11 +178,12 @@
     };
     $('dmLoadOsis').onclick=()=>showStudent($('dmStudentOsis').value.trim());
     $('dmStudentOsis').onkeydown=e=>{if(e.key==='Enter')showStudent(e.target.value.trim());};
+    parentFollowups?.mountSlots($('dmPane'));
   }
   function studentHTML(data){
     const active=(data.assignments||[]).filter(a=>!a.returned_at),history=data.assignments||[],tickets=data.tickets||[];
     const name=history[0]?.student_name||'Student';
-    return `<h3 class="dmSub">${h(name)} · ${h(data.osis)}</h3><div class="dmCards">${active.length?active.map(a=>`<article class="dmMiniCard"><b>${h(label(a.kind))} · ${h(a.asset_tag||a.serial_number)}</b><p>${h([a.manufacturer,a.model].filter(Boolean).join(' '))}</p><p>${statusBadge(a.operational_status)}</p><p class="dmSmall dmMuted">Issued ${h(nice(a.assigned_at))}</p><div class="dmDetailActions">${button('device','Device history',a.device_id)}${button('return','End / return',a.id)}</div></article>`).join(''):empty('No devices currently issued.')}</div>
+    return `<h3 class="dmSub">${h(name)} · ${h(data.osis)}</h3>${parentFollowupSlot(data.osis)}<div class="dmCards">${active.length?active.map(a=>`<article class="dmMiniCard"><b>${h(label(a.kind))} · ${h(a.asset_tag||a.serial_number)}</b><p>${h([a.manufacturer,a.model].filter(Boolean).join(' '))}</p><p>${statusBadge(a.operational_status)}</p><p class="dmSmall dmMuted">Issued ${h(nice(a.assigned_at))}</p><div class="dmDetailActions">${button('device','Device history',a.device_id)}${button('return','End / return',a.id)}</div></article>`).join(''):empty('No devices currently issued.')}</div>
       <h3 class="dmSub">All assignments (${history.length})</h3>${history.length?`<div class="dmTableWrap"><table class="dmTable"><thead><tr><th>Issued</th><th>Type</th><th>Device</th><th>Ended</th><th>Outcome</th><th></th></tr></thead><tbody>${history.map(a=>`<tr><td>${h(nice(a.assigned_at))}</td><td>${h(label(a.kind))}</td><td>${h(a.asset_tag||a.serial_number)}</td><td>${h(nice(a.returned_at))}</td><td>${h(a.end_reason||'Active')}</td><td>${button('device','View',a.device_id)}</td></tr>`).join('')}</tbody></table></div>`:empty('No historical assignments yet.')}
       <h3 class="dmSub">Student-linked issues (${tickets.length})</h3>${tickets.length?`<div class="dmCards">${tickets.map(t=>`<article class="dmMiniCard"><b>${h(t.ticket_number)}</b><p>${h(t.title)}</p><p>${statusBadge(t.status)}</p>${button('ticket','Open ticket',t.id)}</article>`).join('')}</div>`:empty('No device issues linked to this student.')}
       ${borrowing.historyShell('student',data.osis)}<h3 class="dmSub">Chronological events</h3>${eventList(data.events||[])}`;
@@ -280,6 +284,7 @@
     const assignmentHTML=(details.assignments||[]).map(a=>`<div class="dmEvent"><b>${h(label(a.kind))} · ${h(a.student_name||a.student_osis)}</b><time>Issued ${h(nice(a.assigned_at))} · Ended ${h(nice(a.returned_at))}</time><span class="dmMuted dmSmall">${h(a.end_reason||'Currently issued')}</span> ${!a.returned_at?button('return','End assignment',a.id):''}</div>`).join('');
     const ticketHTML=(details.tickets||[]).map(t=>`<div class="dmEvent"><b>${h(t.ticket_number)} · ${h(t.title)}</b><time>${h(nice(t.created_at))} · ${h(t.created_by)}</time>${statusBadge(t.status)} ${button('ticket','View ticket',t.id)}</div>`).join('');
     $('dmDialogContent').innerHTML=`<div class="dmDialogHeader"><h2>${h(deviceName(d))} · Device Record</h2>${button('close-dialog','Close')}</div>
+      ${parentFollowupSlot(active?.student_osis)}
       <p class="dmMuted">${h([d.manufacturer,d.model].filter(Boolean).join(' '))} · Serial ${h(d.serial_number||'not recorded')}</p>
       <div class="dmPillRow">${statusBadge(d.operational_status)}${statusBadge(d.condition)}${statusBadge(d.device_pool)}</div>
       <p class="dmSmall">Home: ${h(d.home_station_id?(state.stations.find(s=>s.id===d.home_station_id)?.label||'Scanner Station'):(d.home_cart_id?(state.carts.find(c=>c.id===d.home_cart_id)?.code||'ChromeCart'):'None assigned'))} · Campus: ${h(d.campus||'—')}</p>
@@ -307,18 +312,21 @@
     $('dmDialog').showModal();
     // Retain records in case an assignment-end button is clicked inside the detail dialog.
     state.selectedDevice=details;
+    parentFollowups?.mountSlots($('dmDialogContent'));
   }
   async function ticketDetails(id){
     const ticket=state.tickets.find(t=>t.id===id)||state.selectedDevice?.tickets?.find(t=>t.id===id);if(!ticket)throw new Error('Ticket not in current page; refresh first.');
     const details=await api('/admin/device-management/device?id='+encodeURIComponent(ticket.device_id));
     const updates=(details.updates||[]).filter(u=>u.ticket_id===id);
     $('dmDialogContent').innerHTML=`<div class="dmDialogHeader"><h2>${h(ticket.ticket_number)}</h2>${button('close-dialog','Close')}</div>
+      ${parentFollowupSlot(ticket.student_osis)}
       <h3>${h(ticket.title)}</h3><p>${statusBadge(ticket.status)} ${statusBadge(ticket.priority)}</p>
       <p class="dmSmall">Device: <button class="dmLink" data-action="device" data-id="${h(ticket.device_id)}">${h(ticket.asset_tag||ticket.serial_number)}</button> · Student OSIS: ${h(ticket.student_osis||'—')}</p>
       <p>${h(ticket.description)}</p><p><b>Diagnosis:</b> ${h(ticket.diagnosis||'Pending')}</p><p><b>Resolution:</b> ${h(ticket.resolution||'Pending')}</p><p class="dmSmall dmMuted">Assigned: ${h(ticket.assigned_to||'Unassigned')} · Total cost: $${(Number(ticket.cost_cents||0)/100).toFixed(2)}</p>
       <div class="dmDetailActions">${ticket.status!=='closed'?button('ticket-progress','Update / diagnosis',id)+button('ticket-close','Resolve ticket',id):''}</div>
       <h3 class="dmSub">Repair notes and stage history</h3>${updates.length?updates.map(u=>`<div class="dmEvent"><b>${h(label(u.update_type))} · ${h(label(u.status_to||u.status_from))}</b><time>${h(nice(u.at_iso))} · ${h(u.actor_email)}</time><p>${h(u.note||'Status/diagnosis updated')}</p>${u.parts?`<p class="dmSmall">Parts: ${h(u.parts)}</p>`:''}</div>`).join(''):empty('No updates yet.')}`;
     $('dmDialog').showModal();
+    parentFollowups?.mountSlots($('dmDialogContent'));
   }
   function noteForm(id){showDialog('Add device note',`<input type="hidden" name="device_id" value="${h(id)}">`+
     field('Student OSIS (optional, to link this note to their history)','student_osis','')+textArea('Note','note'),'device_note','Add note');}
@@ -658,6 +666,7 @@
       const access=await api('/admin/access');technologyReadOnly=access.view_as?.active===true;
       if(access.role!=='super_admin'||access.can?.super_admin!==true)throw new Error('Sys Admin access is required.');
       $('dmLogin').hidden=true;$('dmApp').hidden=false;state.ready=true;
+      parentFollowups?.init({api,readOnly:technologyReadOnly,openStudent:showStudent,root:$('dmParentFollowups')});
       await load();const osis=new URLSearchParams(location.search).get('osis')||'';if(/^\d{9}$/.test(osis))await showStudent(osis);
     }catch(e){
       $('dmLoginStatus').textContent=e.message||String(e);

@@ -1,0 +1,14 @@
+/* EAGLENEST_DEVICE_PARENT_FOLLOWUPS_V1 */
+.dmParentFollowups {margin: 12px 0; padding: 14px; border: 1px solid currentColor; border-radius: 12px;}
+.dmParentFollowups:empty {display:none;}
+.dmParentFollowups.hasPending {border: 2px solid #c78712;}
+.dmParentFollowups h3 {margin: 0 0 8px; font-size: 1.05rem;}
+.dmParentFollowups p {margin: 6px 0; overflow-wrap:anywhere; white-space:pre-wrap;}
+.dmParentFollowups .pfRow {border-top:1px solid currentColor; padding:9px 0;}
+.dmParentFollowups .pfActions {display:flex; flex-wrap:wrap; gap:8px; margin:8px 0;}
+.dmParentFollowups .pfWarning {font-weight:700; color:inherit;}
+.pfDialog {max-width:min(95vw,580px); width:100%; max-height:90vh; overflow:auto;}
+.pfDialog form {display:grid; gap:12px;}
+.pfDialog label {display:grid; gap:4px;}
+.pfDialog textarea {min-height:90px; resize:vertical;}
+.pfDialog .pfChoices {display:flex; flex-wrap:wrap; gap:6px;}
