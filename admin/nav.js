@@ -604,6 +604,7 @@
           { key:'device_management', access_key:'super_admin', label:'Device Management', href:'./device_management.html', description:'Chromebook inventory, in-house repairs and permanent loaner history' },
           { key:'access_control', label: MODULES.access_control || 'Access Control', href:'./access_control.html', description:'Role policies, individual overrides, effective access and audit' }, // EAGLENEST_ACCESS_CONTROL_V1
           { key:'admin_roles', label: MODULES.admin_roles || 'Role Sources', href:'./admin_roles.html', description:'Manage upstream role and allowlist memberships' },
+          { key:'schedule_readiness', access_key:'super_admin', label:'Schedule Readiness', href:'./schedule_readiness.html', description:'Preflight custom schedules and inspect projected student, teacher and room assignments' }, // EAGLENEST_SCHEDULE_READINESS_V1
           { key:'diagnostic_reports', access_key:'super_admin', label:'Diagnostic Reports', href:'./diagnostic_reports.html', description:'Review staff-submitted technical errors and manage diagnostic settings' }, // EAGLENEST_HELP_DIAGNOSTICS_V1
           { key:'admin_dashboard', label: MODULES.admin || 'System Administration', href:'./index.html', description:'System mode and configuration' },
         ]
@@ -639,6 +640,7 @@
     // Legacy fallbacks are used only during staggered frontend/Worker deployment.
     const visibleByAccess = (it) => {
       const can = access?.can || {};
+      if(it.key==='schedule_readiness')return !DEMO_MODE&&access?.role==='super_admin'&&can.super_admin===true&&!access?.view_as?.active&&!access?.view_as?.read_only; // EAGLENEST_SCHEDULE_READINESS_V1
       if(it.key==='diagnostic_reports')return !DEMO_MODE&&access?.role==='super_admin'&&can.super_admin===true&&!access?.view_as?.active&&!access?.view_as?.read_only;
       if(it.key==='counselor_academic'||it.key==='academic_programming'){const role=String(access?.role||'').trim().toLowerCase();if(role==='super_admin'&&can.super_admin===true)return true;if(can[it.key==='counselor_academic'?'academic_counseling_read':'academic_programming_read']===true)return true;if(can.counselor_dashboard!==true)return false;return role==='admin'?can.counselor_admin_review===true&&can.counselor_admin_review_academic===true:can.counselor_notes===true&&can.counselor_academic===true;}
       if(it.key==='shared_student_lists')return can.hallway===true&&can.shared_student_lists_view===true;
