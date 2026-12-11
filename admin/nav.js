@@ -553,6 +553,7 @@
           { key:'counselor_dashboard', label: MODULES.counselor_dashboard || 'Counselor Dashboard', href:'./counselor_dashboard.html', description:'Counselor notes and follow-ups' },
           { key:'counselor_academic', label:MODULES.counselor_academic || 'Academic Counseling', href:'./counselor_academic.html', description:'Graduation progress, projected credits and examination planning' },
           { key:'academic_programming', label:'Academic Programming', href:'./academic_programming.html', description:'Next-year course requests and section counts' },
+          { key:'uniform_loans', label:'Uniform Loan Tracker', href:'./uniform_loans.html', description:'Borrowed school clothing, returns and dismissal reminders' }, // EAGLENEST_UNIFORM_LOANS_V1
           { key:'dean_dashboard', label: MODULES.dean_dashboard || 'Dean Dashboard', href:'./dean_dashboard.html', description:'Scoped behavior, attendance, incidents, MTSS and Dean follow-ups' }, // EAGLENEST_DEAN_DASHBOARD_V1
           { key:'mtss', label: MODULES.mtss || 'MTSS Case Management', href:'./mtss.html', description:'MTSS tiers, cases and interventions' },
           { key:'supervised_lunch', label: MODULES.supervised_lunch || 'Supervised Lunch', href:'./supervised_lunch.html', description:'Supervised lunch assignments' },
@@ -640,6 +641,7 @@
     // Legacy fallbacks are used only during staggered frontend/Worker deployment.
     const visibleByAccess = (it) => {
       const can = access?.can || {};
+      if(it.key==='uniform_loans')return !DEMO_MODE&&(can.dean_dashboard===true||can.super_admin===true||can.main_office===true||can.early_dismissal===true); // EAGLENEST_UNIFORM_LOANS_V1
       if(it.key==='schedule_readiness')return !DEMO_MODE&&access?.role==='super_admin'&&can.super_admin===true&&!access?.view_as?.active&&!access?.view_as?.read_only; // EAGLENEST_SCHEDULE_READINESS_V1
       if(it.key==='diagnostic_reports')return !DEMO_MODE&&access?.role==='super_admin'&&can.super_admin===true&&!access?.view_as?.active&&!access?.view_as?.read_only;
       if(it.key==='counselor_academic'||it.key==='academic_programming'){const role=String(access?.role||'').trim().toLowerCase();if(role==='super_admin'&&can.super_admin===true)return true;if(can[it.key==='counselor_academic'?'academic_counseling_read':'academic_programming_read']===true)return true;if(can.counselor_dashboard!==true)return false;return role==='admin'?can.counselor_admin_review===true&&can.counselor_admin_review_academic===true:can.counselor_notes===true&&can.counselor_academic===true;}
