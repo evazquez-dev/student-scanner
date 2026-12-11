@@ -122,6 +122,20 @@
       font-size:12px;
       font-weight:700;
     }
+    /* EAGLENEST_BATTERY_PILL_STABILITY_V1: reserve one stable header slot. */
+    #batteryPill {
+      display:inline-block;
+      box-sizing:border-box;
+      width:196px;
+      max-width:100%;
+      flex-shrink:0;
+      white-space:nowrap;
+      overflow:hidden;
+      text-overflow:ellipsis;
+      text-align:center;
+      vertical-align:middle;
+      font-variant-numeric:tabular-nums;
+    }
     .scans-pane{ max-height: 360px; overflow-y: auto; border: 1px solid #e5e9f2; border-radius: 8px; background: #fff; }
     .scans-pane thead th{ position: sticky; top: 0; background: #f7f9fc; z-index: 1; box-shadow: 0 1px 0 rgba(0,0,0,0.06); }
     #historyTbl td, #historyTbl th{ padding: 8px 10px; line-height: 1.2; }
@@ -3621,28 +3635,63 @@
   /* ============================================================
    * BATTERY + NETWORK PILLS
    * ============================================================ */
+  // EAGLENEST_BATTERY_PILL_STABILITY_V1
   async function initBatteryPill(){
     const pill = document.getElementById('batteryPill');
     if (!pill || !navigator.getBattery) { pill && (pill.style.display='none'); return; }
     try {
       const batt = await navigator.getBattery();
-      function fmt(b){
-        const pct = Math.round((b.level || 0) * 100);
-        const charging = b.charging;
-        let ico = charging ? '⚡' : (pct <= 10 ? '🪫' : '🔋');
-        let extra = '';
-        if (!charging && Number.isFinite(b.dischargingTime) && b.dischargingTime > 0) extra = ` • ${Math.round(b.dischargingTime/60)}m left`;
-        else if (charging && Number.isFinite(b.chargingTime) && b.chargingTime > 0)   extra = ` • ${Math.round(b.chargingTime/60)}m to full`;
-        pill.textContent = `${ico} ${pct}%${extra}`;
-        pill.classList.remove('pill--bad','pill--warn');
-        if (!charging && pct <= 10) pill.classList.add('pill--bad');
-        else if (!charging && pct <= 25) pill.classList.add('pill--warn');
+      const estimateIntervalMs = 60000;
+      let fullLatched = false;
+      let previousMode = null;
+      let lastEstimateAt = -Infinity;
+      let estimate = '';
+      function roundedEstimate(seconds){
+        if (!Number.isFinite(seconds) || seconds <= 0) return '';
+        const minutes = Math.max(5, Math.round(seconds / 300) * 5);
+        if (minutes >= 1440) return '24h+';
+        const hours = Math.floor(minutes / 60);
+        const remainder = minutes % 60;
+        return hours ? `${hours}h${remainder ? ` ${remainder}m` : ''}` : `${minutes}m`;
       }
-      fmt(batt);
-      batt.addEventListener('levelchange', fmt.bind(null, batt));
-      batt.addEventListener('chargingchange', fmt.bind(null, batt));
-      batt.addEventListener('dischargingtimechange', fmt.bind(null, batt));
-      batt.addEventListener('chargingtimechange', fmt.bind(null, batt));
+      function fmt(){
+        const knownLevel = Number.isFinite(batt.level) && batt.level >= 0 && batt.level <= 1;
+        const pct = knownLevel ? Math.round(batt.level * 100) : null;
+        const charging = batt.charging === true;
+        // Full is a UI-only latch: 100% enters, below 98% or unplugging exits.
+        fullLatched = charging && pct !== null && (pct === 100 || (fullLatched && pct >= 98));
+        const low = !charging && pct !== null && pct <= 25;
+        const mode = fullLatched ? 'full' : charging ? 'charging' : low ? 'low' : 'unplugged';
+        const now = performance.now();
+        if (mode !== previousMode) {
+          previousMode = mode;
+          estimate = '';
+          lastEstimateAt = -Infinity;
+        }
+        // Time events may arrive in bursts. Only sample in estimate-bearing modes
+        // and at most once a minute within the same mode.
+        if ((mode === 'charging' || mode === 'unplugged') && now - lastEstimateAt >= estimateIntervalMs) {
+          lastEstimateAt = now;
+          estimate = roundedEstimate(charging ? batt.chargingTime : batt.dischargingTime);
+        }
+        const ico = charging ? '⚡' : (pct !== null && pct <= 10 ? '🪫' : '🔋');
+        const status = mode === 'full' ? 'Fully charged'
+          : mode === 'low' ? 'Low battery'
+          : mode === 'charging' ? (estimate ? `~${estimate} to full` : 'Charging')
+          : (estimate ? `~${estimate} left` : 'Unplugged');
+        const label = `${ico} ${pct === null ? '--' : pct}% • ${status}`;
+        if (pill.textContent !== label) pill.textContent = label;
+        const bad = !charging && pct !== null && pct <= 10;
+        const warn = !charging && pct !== null && pct > 10 && pct <= 25;
+        if (pill.classList.contains('pill--bad') !== bad) pill.classList.toggle('pill--bad', bad);
+        if (pill.classList.contains('pill--warn') !== warn) pill.classList.toggle('pill--warn', warn);
+      }
+      fmt();
+      for (const event of ['levelchange', 'chargingchange', 'dischargingtimechange', 'chargingtimechange']) {
+        batt.addEventListener(event, fmt);
+      }
+      // Pick up the latest estimate even when the last event arrived mid-window.
+      setInterval(fmt, estimateIntervalMs);
     } catch { pill.style.display='none'; }
   }
   function initNetworkPill(){
