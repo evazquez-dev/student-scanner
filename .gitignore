@@ -1,2 +1,15 @@
 # Local overlay backup files
 *.pre-*.bak
+
+# BEGIN EagleNEST local backup exclusions
+.*-backup/
+.*-backups/
+.*-backup-*/
+.*-backups-*/
+.*_backup/
+.*_backups/
+.*_backup_*/
+.*_backups_*/
+EagleNEST_patch_backups/
+*.bak
+# END EagleNEST local backup exclusions
