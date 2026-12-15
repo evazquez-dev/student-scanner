@@ -61,9 +61,9 @@
     const [summary,inventory,tickets,carts,stations]=await Promise.all([api('/admin/device-management/summary'),api('/admin/device-management/devices?limit=150'),api('/admin/device-management/tickets?limit=150'),api('/admin/device-management/carts?limit=150'),api('/admin/device-management/stations?limit=150')]);
     Object.assign(state,{summary,devices:inventory.devices||[],tickets:tickets.tickets||[],carts:carts.carts||[],stations:stations.stations||[]});
     $('dmStats').innerHTML=[
-      ['Registered devices',(summary.device_counts||[]).reduce((n,x)=>n+Number(x.total||0),0)],
-      ['Open issues',(summary.ticket_counts||[]).reduce((n,x)=>n+Number(x.total||0),0)],
-      ['Missing devices',summary.missing],['Active temporary loans',summary.active_loaners]
+      ['Non-staff devices',(summary.device_counts||[]).reduce((n,x)=>n+Number(x.total||0),0)],
+      ['Non-staff open issues',(summary.ticket_counts||[]).reduce((n,x)=>n+Number(x.total||0),0)],
+      ['Non-staff missing devices',summary.missing],['Active temporary loans',summary.active_loaners]
     ].map(([title,count])=>`<article class="dmStat"><small>${h(title)}</small><b>${h(count)}</b></article>`).join('');
     render();
     parentFollowups?.refreshAll();
@@ -78,6 +78,9 @@
       technologyPanel=window.EAGLENEST_TECH_QUEUE.mount(root,{api:bridge,surface:'device_management',readOnly:technologyReadOnly,openStudent:showStudent,openDevice:deviceDetails,openTicket:ticketDetails,mountParentFollowup:(el,osis)=>parentFollowups?.mountQueue(el,osis)});return;
     }
     if(technologyPanel){technologyPanel.destroy();technologyPanel=null;}
+    if(state.tab==='staff-laptops'){
+      window.EAGLENEST_STAFF_LAPTOPS.render($('dmPane'),{api,h,showDialog,field,selectField,optionList,textArea,row,statusBadge,nice,progressForm,showError});return; // EAGLENEST_STAFF_LAPTOPS_V1
+    }
     if(state.tab==='queue')renderQueue();else if(state.tab==='inventory')renderInventory();else if(state.tab==='students')renderStudent();else if(state.tab==='stations')renderStations();else renderCarts();}
   function renderQueue(){
     const open=state.tickets.filter(t=>t.status!=='closed');
