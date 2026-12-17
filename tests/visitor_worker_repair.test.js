@@ -10,10 +10,11 @@ const wrangler = JSON.parse(fs.readFileSync(path.resolve(__dirname, '../../cf-re
 
 async function loadWorker() {
   const src = workerSource
-    .replace("'./services/advisory-ownership.js'", JSON.stringify(pathToFileURL(path.join(path.dirname(workerPath),'services/advisory-ownership.js')).href))
-    .replace("'./services/attendance-pipeline.js'", JSON.stringify(pathToFileURL(path.join(path.dirname(workerPath),'services/attendance-pipeline.js')).href))
-    .replace("'./services/attendance-corrections-context.js'", JSON.stringify(pathToFileURL(path.join(path.dirname(workerPath),'services/attendance-corrections-context.js')).href))
-    .replace("'./services/attendance-correction-scope.js'", JSON.stringify(pathToFileURL(path.join(path.dirname(workerPath),'services/attendance-correction-scope.js')).href))
+    // The test loads an instrumented Worker from a data: URL, which has no
+    // filesystem base. Resolve every relative static import against worker.js.
+    .replace(/^(import[ \t]+[^;\r\n]*?\bfrom[ \t]*)(['"])(\.{1,2}\/[^'"\r\n]+)\2/gm,
+      (_match, prefix, _quote, specifier) =>
+        prefix + JSON.stringify(pathToFileURL(path.resolve(path.dirname(workerPath), specifier)).href))
     .replace('export {\n', 'export {\n  allowedCorsOrigin_,\n  badAdminMutationOrigin_,\n  handleVisitorAdminRoute_,\n  handleVisitorKioskRoute_,\n  newVisitorPhotoId_,\n  parseReturningPassScan_,\n  readVisitorPhotoUpload_,\n  returningPhotoCurrent_,\n  sanitizeVisitorPatch_,\n  sanitizeVisitorVerification_,\n  visitorGasProfilePayload_,\n  visitorGasVisitPayload_,\n  visitorNycMonth_,\n  visitorPhotoKey_,\n');
   return import(`data:text/javascript;base64,${Buffer.from(src).toString('base64')}`);
 }

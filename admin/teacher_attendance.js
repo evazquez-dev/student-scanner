@@ -2545,6 +2545,7 @@ function renderResourceBookingNotice(){
     const bookedRoom=String(booking?.room||'').trim();
     const reservationMismatch=!!selectedRoom&&!!bookedRoom&&selectedRoom.toLowerCase()!==bookedRoom.toLowerCase();
     const assetLocation=String(booking?.asset_location||'').trim();
+    const assetLabel=String(booking?.asset_location_label||(/^office:/i.test(assetLocation)?'Office':assetLocation)).trim();
     const assetSeen=String(booking?.asset_last_scanned_at_iso||'').trim();
     const assetMismatch=!!assetLocation&&!!bookedRoom&&assetLocation.toLowerCase()!==bookedRoom.toLowerCase();
     const anyMismatch=reservationMismatch||assetMismatch;
@@ -2554,7 +2555,7 @@ function renderResourceBookingNotice(){
     let assetDetail='No kiosk scan has been recorded for this cart yet.';
     if(assetLocation){
       const when=assetSeen?fmtClock(assetSeen):'';
-      assetDetail=`Last seen: ${assetLocation}${when?` at ${when}`:''}.`;
+      assetDetail=`Last seen: ${assetLabel}${when?` at ${when}`:''}.`;
       if(assetMismatch) assetDetail=`⚠️ ${assetDetail} Reservation is for Room ${bookedRoom}.`;
     }
     return `<div class="resourceBookingNoticeRow ${anyMismatch?'isMismatch':''}">

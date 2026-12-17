@@ -1488,7 +1488,7 @@ async function loadBindings() {
     if (bindingsTbody) {
       bindingsTbody.innerHTML = rows.map(r => {
         const device = esc(r?.device_id || '');
-        const loc = esc(r?.location || '');
+        const loc = esc(r?.location_label || (/^office:/i.test(String(r?.location || '')) ? 'Office' : r?.location || ''));
         return `<tr><td class="mono">${device}</td><td>${loc}</td></tr>`;
       }).join('') || '<tr><td colspan="2" class="muted">No bound devices.</td></tr>';
     }
@@ -2030,7 +2030,8 @@ function renderResourceAssets(rows){
   resourceAssetsTbody.innerHTML = RESOURCE_ASSET_NAMES_UI.map((resource) => {
     const row = byName.get(resource) || {};
     const rfid = String(row?.rfid || '');
-    const location = String(row?.current_location || '').trim();
+    const rawLocation = String(row?.current_location || '').trim();
+    const location = String(row?.current_location_label || (/^office:/i.test(rawLocation) ? 'Office' : rawLocation)).trim();
     const seen = String(row?.last_scanned_at_iso || '').trim();
     return `<tr data-resource="${esc(resource)}">
       <td><strong>${esc(resource)}</strong></td>

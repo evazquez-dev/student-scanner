@@ -469,7 +469,8 @@
         resultMessage(`${resource} location not updated`, detail, false);
         return true;
       }
-      const location = String(data?.location || '').trim() || 'Unknown location';
+      const rawLocation = String(data?.location || '').trim();
+      const location = String(data?.location_label || (/^office:/i.test(rawLocation) ? 'Office' : rawLocation)).trim() || 'Unknown location';
       const changed = data?.changed === true;
       resultMessage(
         `${resource} location updated`,
