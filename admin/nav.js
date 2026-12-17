@@ -595,6 +595,7 @@
           { key:'reporting_terms', label: MODULES.reporting_terms || 'Reporting Terms', href:'./reporting_terms.html', description:'Configure quarters and academic reporting-term date ranges' }, // EAGLENEST_REPORTING_TERMS_V1
           { key:'exports', label:'Exports', href:'./exports.html', description:'Filtered historical CSV exports across EagleNEST modules' },
           { key:'fidelity_dashboard', label: MODULES.fidelity_dashboard || 'Operational Health', href:'./fidelity.html', description:'Attendance fidelity and operational health' },
+          { key:'staff_fidelity_collection_health', access_key:'super_admin', label:'Staff Fidelity · Collection Health', href:'./staff_fidelity_collection_health.html', description:'Read-only collection health evidence for Staff Fidelity sources' }, // EAGLENEST_STAFF_FIDELITY_COLLECTION_HEALTH_V1
           { key:'scan_injector', label: MODULES.scan_injector || 'Scan Injector', href:'./scan_injector.html', description:'Admin scan simulation and testing' },
           // EAGLENEST_ACADEMIC_DATA_FOUNDATION_V1
           { key:'academic_data', access_key:'super_admin', label:'Academic Data Manager', href:'./academic_data.html', description:'PowerSchool academic records, historical backfill and reconciliation' },
@@ -643,6 +644,7 @@
       const can = access?.can || {};
       if(it.key==='uniform_loans')return !DEMO_MODE&&(can.dean_dashboard===true||can.super_admin===true||can.main_office===true||can.early_dismissal===true); // EAGLENEST_UNIFORM_LOANS_V1
       if(it.key==='schedule_readiness')return !DEMO_MODE&&access?.role==='super_admin'&&can.super_admin===true&&!access?.view_as?.active&&!access?.view_as?.read_only; // EAGLENEST_SCHEDULE_READINESS_V1
+      if(it.key==='staff_fidelity_collection_health')return !DEMO_MODE&&access?.role==='super_admin'&&can.super_admin===true&&!access?.view_as?.active&&!access?.view_as?.read_only; // EAGLENEST_STAFF_FIDELITY_COLLECTION_HEALTH_V1
       if(it.key==='diagnostic_reports')return !DEMO_MODE&&access?.role==='super_admin'&&can.super_admin===true&&!access?.view_as?.active&&!access?.view_as?.read_only;
       if(it.key==='counselor_academic'||it.key==='academic_programming'){const role=String(access?.role||'').trim().toLowerCase();if(role==='super_admin'&&can.super_admin===true)return true;if(can[it.key==='counselor_academic'?'academic_counseling_read':'academic_programming_read']===true)return true;if(can.counselor_dashboard!==true)return false;return role==='admin'?can.counselor_admin_review===true&&can.counselor_admin_review_academic===true:can.counselor_notes===true&&can.counselor_academic===true;}
       if(it.key==='shared_student_lists')return can.hallway===true&&can.shared_student_lists_view===true;
