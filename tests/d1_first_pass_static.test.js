@@ -17,10 +17,18 @@ test('D1 route intercepts all live communication consumers before legacy GAS rou
     '/admin/communications/category',
     '/admin/communications/dashboard',
     '/admin/communications/followup/resolve',
-    '/admin/required_communications/coverage',
-    '/admin/attendance_outreach'
+    '/admin/required_communications/coverage'
   ]) assert.match(route, new RegExp(endpoint.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')));
   assert.doesNotMatch(route, /BEHAVIOR_GAS_URL/);
+  // EAGLENEST_ATTENDANCE_OUTREACH_SOLE_OWNER_V1
+  // /admin/attendance_outreach is owned solely by the Attendance Outreach route
+  // (it must NOT be claimed by the D1 communications route, whose dispatch in
+  // index.js runs first and previously shadowed it). The canonical route still
+  // sources Attendance communications from D1 via the shared preview builder.
+  const outreachRoute = read('cf-redcake/red-cake-77d5/src/routes/attendance-outreach.js');
+  assert.match(outreachRoute, /\/admin\/attendance_outreach/);
+  assert.match(outreachRoute, /buildAttendanceDailyEmailPreviewFromEnv/);
+  assert.doesNotMatch(route, /function handleAttendanceOutreachQueue/);
 });
 
 test('D1 migrations create communications, immutable audit, behavior shadow, and useful indexes', () => {
