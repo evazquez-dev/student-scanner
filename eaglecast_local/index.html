@@ -1,0 +1,49 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="robots" content="noindex,nofollow">
+  <!-- Local rehearsal ONLY: explicit local API target, synthetic seeded session.
+       This page is intentionally outside admin/ (like visitor/ and phone-kiosk/):
+       it loads no staff auth and no Google sign-in, and is not a production page. -->
+  <meta name="api-base" content="http://localhost:8787/">
+  <title>EagleCast · Display Status (local rehearsal)</title>
+  <link rel="stylesheet" href="../admin/eaglecast_status.css">
+  <script>(()=>{try{document.documentElement.dataset.theme=localStorage.getItem('ss_theme_v1')||((matchMedia('(prefers-color-scheme: light)').matches)?'light':'dark')}catch{}})();</script>
+  <script src="../admin/eaglecast_status.js?v=20261220-phase3a" defer></script>
+</head>
+<body data-module="super_admin" data-local-rehearsal="1">
+  <div class="ecShell">
+    <section id="ecLogin" class="ecCard ecLogin" hidden>
+      <h1>EagleCast — Display Status (local rehearsal)</h1>
+      <p>Local rehearsal mode. Requests go only to the configured local API target.</p>
+      <p id="ecLoginStatus" role="status">Local rehearsal session.</p>
+    </section>
+    <main id="ecApp" hidden>
+      <header class="ecHero ecCard">
+        <div>
+          <span class="ecEyebrow">EAGLENEST / LOCAL REHEARSAL</span>
+          <h1>EagleCast — Display Status</h1>
+          <p>A check-in proves the player process is reporting; it does not confirm the physical TV is powered on or showing the bulletin.</p>
+        </div>
+        <div class="ecActions">
+          <button type="button" id="ecPair" class="ecButton ecPrimary">Generate HS Lobby pairing code</button>
+          <button type="button" id="ecRefresh" class="ecButton">Refresh</button>
+        </div>
+      </header>
+      <div id="ecMessage" class="ecMessage" role="status" aria-live="polite"></div>
+      <section id="ecPairResult" class="ecCard ecPairResult" aria-label="Pairing code"></section>
+      <section class="ecCard">
+        <h2>Paired displays</h2>
+        <p class="ecMuted">Local rehearsal data only. A stale or revoked display keeps playing its last approved local bulletin.</p>
+        <div class="ecTableWrap">
+          <table class="ecTable">
+            <thead><tr><th>Display</th><th>Status</th><th>Last successful check-in</th><th>Check-in</th><th>Reported (activated)</th><th>Published</th><th></th></tr></thead>
+            <tbody id="ecDevices"><tr><td colspan="7" class="ecMuted">Loading…</td></tr></tbody>
+          </table>
+        </div>
+      </section>
+    </main>
+  </div>
+</body>
+</html>

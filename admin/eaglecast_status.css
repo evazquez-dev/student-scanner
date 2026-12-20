@@ -1,0 +1,26 @@
+/* EAGLECAST_PHASE2A — minimal super-admin device status page. */
+:root{color-scheme:dark light}
+body{margin:0;font:15px/1.5 system-ui,-apple-system,Segoe UI,Roboto,sans-serif;background:#0e1116;color:#e7ebf0}
+.ecShell{max-width:960px;margin:0 auto;padding:20px}
+.ecCard{background:#161b22;border:1px solid #2a3240;border-radius:12px;padding:18px;margin:0 0 16px}
+.ecLogin{max-width:420px;margin:14vh auto}
+.ecEyebrow{display:block;font-size:11px;letter-spacing:.14em;color:#8b98a8}
+.ecHero{display:flex;gap:16px;justify-content:space-between;flex-wrap:wrap}
+h1{font-size:22px;margin:.2em 0} h2{font-size:16px;margin:.2em 0}
+.ecActions{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.ecButton{border:1px solid #33405580;background:#1d2530;color:#e7ebf0;border-radius:8px;padding:8px 12px;cursor:pointer}
+.ecButton.ecPrimary{background:#c8a02a;border-color:#c8a02a;color:#1a1205;font-weight:600}
+.ecButton:disabled{opacity:.5;cursor:default}
+.ecSmall{border:1px solid #7a3a3a;background:#2a1414;color:#f3c9c9;border-radius:6px;padding:4px 8px;cursor:pointer;font-size:12px}
+.ecMessage{min-height:20px;color:#9fb0c3;margin:0 0 14px}
+.ecMessage.error{color:#f08a8a}.ecMessage.success{color:#7fd18a}
+.ecMuted{color:#8b98a8;font-size:13px}
+.ecPairResult strong.ecCode{font:600 34px/1.2 ui-monospace,Menlo,Consolas,monospace;letter-spacing:.14em;color:#f4d35e}
+.ecTableWrap{overflow:auto}
+.ecTable{width:100%;border-collapse:collapse}
+.ecTable th,.ecTable td{text-align:left;padding:9px 10px;border-bottom:1px solid #232c39;vertical-align:top}
+.ecTable th{font-size:12px;text-transform:uppercase;letter-spacing:.06em;color:#8b98a8}
+.ecTag{display:inline-block;border-radius:999px;padding:2px 9px;font-size:12px;font-weight:600}
+.ecTag.good{background:#12331f;color:#7fd18a;border:1px solid #1f5a34}
+.ecTag.warn{background:#3a2f10;color:#f4d35e;border:1px solid #6a561c}
+.ecTag.bad{background:#331414;color:#f08a8a;border:1px solid #6a2828}
