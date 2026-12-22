@@ -1,0 +1,50 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex,nofollow">
+  <title>EagleCast Screen Test</title>
+  <link rel="stylesheet" href="./screen-test.css">
+  <script type="module" src="./screen-test.mjs"></script>
+</head>
+<body>
+  <!-- Read-only test pattern. Nothing on this page writes a draft, publishes or
+       changes a display; the only request is the read-only GET /api/display. -->
+  <div class="st-pattern" id="stPattern" aria-hidden="true">
+    <div class="st-grid"></div>
+    <div class="st-edge"></div>
+    <div class="st-inset st-inset-1"><span class="st-inset-label">2.5% inset</span></div>
+    <div class="st-inset st-inset-2"><span class="st-inset-label">5% inset</span></div>
+    <div class="st-center"></div>
+    <span class="st-corner st-tl">TL</span>
+    <span class="st-corner st-tr">TR</span>
+    <span class="st-corner st-bl">BL</span>
+    <span class="st-corner st-br">BR</span>
+  </div>
+
+  <section class="st-panel st-readout" aria-label="Browser measurements">
+    <h1>EagleCast Screen Test</h1>
+    <p class="st-note">Read-only. This page writes nothing and changes no display.</p>
+    <dl class="st-rows" id="stViewport" aria-live="polite">
+      <div class="st-row"><dt>Viewport</dt><dd id="stSize">&mdash;</dd></div>
+      <div class="st-row"><dt>Backing store</dt><dd id="stBacking">&mdash;</dd></div>
+      <div class="st-row"><dt>Aspect ratio</dt><dd id="stAspect">&mdash;</dd></div>
+      <div class="st-row"><dt>Orientation</dt><dd id="stOrientation">&mdash;</dd></div>
+      <div class="st-row"><dt>Device pixel ratio</dt><dd id="stDpr">&mdash;</dd></div>
+      <div class="st-row"><dt>Full screen</dt><dd id="stFullscreenState">&mdash;</dd></div>
+    </dl>
+    <button type="button" id="stFullscreen" class="st-button">Full screen</button>
+  </section>
+
+  <section class="st-panel st-hdmi" aria-label="Reported display">
+    <div class="st-hdmi-head">
+      <h2>Reported HDMI mode</h2>
+      <span class="st-badge" id="stDisplayStatus">checking&hellip;</span>
+    </div>
+    <p class="st-note">Read-only from the EagleCast player's <code>/api/display</code> endpoint. This is the reported output mode, separate from the browser measurements above; it is shown only when this page is served by the player.</p>
+    <div class="st-lines" id="stDisplay" aria-live="polite"></div>
+    <button type="button" id="stRefresh" class="st-button">Refresh report</button>
+  </section>
+</body>
+</html>

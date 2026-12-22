@@ -1,0 +1,73 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="robots" content="noindex,nofollow">
+  <meta name="api-base" content="https://red-cake-77d5.evazquez-3e0.workers.dev/">
+  <meta name="google-client-id" content="690302076971-cmclpgcqko4lhuaetbeacu00ptl9jc4m.apps.googleusercontent.com">
+  <title>EagleCast · Display Settings · EagleNEST</title>
+  <script src="./shared_auth.js"></script>
+  <script src="https://accounts.google.com/gsi/client" async defer></script>
+  <link rel="stylesheet" href="./nav.css">
+  <link rel="stylesheet" href="./eaglecast_status.css">
+  <link rel="stylesheet" href="./eaglecast_display.css?v=20261226-display3">
+  <script>(()=>{try{document.documentElement.dataset.theme=localStorage.getItem('ss_theme_v1')||((matchMedia('(prefers-color-scheme: light)').matches)?'light':'dark')}catch{}})();</script>
+  <script src="./brand.js" defer></script><script src="./nav.js" defer></script>
+  <script type="module" src="./eaglecast_display.js?v=20261226-display3"></script>
+</head>
+<body data-module="super_admin">
+  <div class="ecShell">
+    <section id="ecLogin" class="ecCard ecLogin">
+      <h1>EagleCast — Display Settings</h1>
+      <p>System administrator access only. Sign in with your EagleNEST account.</p>
+      <div id="g_id_signin"></div><p id="ecLoginStatus" role="status">Checking session…</p>
+    </section>
+    <main id="ecApp" hidden>
+      <header class="ecHero ecCard">
+        <div>
+          <span class="ecEyebrow">EAGLENEST / SYSTEM ADMINISTRATION</span>
+          <h1>EagleCast — Display Settings</h1>
+          <p>Per-screen caption, clock, next-bell and announcement ticker for <strong>HS Lobby</strong>. Save a draft and preview it; <strong>Publish settings</strong> then sends the exact saved revision to the display as a separate per-display settings revision.</p>
+        </div>
+        <div class="ecActions">
+          <button type="button" id="ecSave" class="ecButton ecPrimary">Save draft</button>
+          <button type="button" id="ecPublish" class="ecButton" disabled>Publish settings</button>
+          <button type="button" id="ecDefault" class="ecButton">Revert to default</button>
+          <button type="button" id="ecReload" class="ecButton">Reload</button>
+        </div>
+      </header>
+      <div id="ecMessage" class="ecMessage" role="status" aria-live="polite"></div>
+      <p id="edPublishHint" class="ecNote" role="status" aria-live="polite"></p>
+      <section id="ecState" class="ecCard" aria-label="Settings state"></section>
+      <div class="edGrid">
+        <section class="ecCard" aria-label="Settings editor">
+          <h2>Layout toggles</h2>
+          <div id="edToggles"></div>
+          <fieldset class="edFieldset">
+            <legend>Announcements (ticker)</legend>
+            <p class="ecMuted">Order is top to bottom. An expiry hides an announcement after that time; leave "No expiry" for none.</p>
+            <div id="edAnnouncements"></div>
+            <button type="button" id="edAddAnn" class="ecButton">Add announcement</button>
+          </fieldset>
+          <fieldset class="edFieldset">
+            <legend>Screen &amp; layout</legend>
+            <p class="ecMuted">The TV's output size in pixels (for example 1920 &times; 1080), orientation, and optional safe margins for panels that clip the edges. Rail width and the clock, next-bell and ticker sizes are bounded to the configured frame. Changes appear in the preview immediately. <strong>Reset Layout</strong> clears these overrides and keeps the toggles and announcements above.</p>
+            <div id="edLayout"></div>
+            <p id="edLayoutState" class="ecMuted" role="status" aria-live="polite"></p>
+            <div class="ecActions"><button type="button" id="edResetLayout" class="ecButton">Reset Layout</button></div>
+          </fieldset>
+        </section>
+        <section class="ecCard edPreview" aria-label="Preview">
+          <h2>Preview</h2>
+          <p class="ecMuted">Renders with the SAME player renderer using the screen's active slide playlist. Unsaved edits update immediately. The next-bell card is sample-only and confined to this preview.</p>
+          <iframe id="edPreviewFrame" class="edPreviewFrame" title="EagleCast preview" src="../eaglecast_preview/preview.html"></iframe>
+          <p id="edPreviewMeta" class="edNote"></p>
+          <div class="ecActions edOpenRow">
+            <button type="button" id="edOpenFull" class="ecButton">Open full-screen preview ↗</button>
+          </div>
+        </section>
+      </div>
+    </main>
+  </div>
+</body>
+</html>

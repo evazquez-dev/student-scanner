@@ -606,6 +606,7 @@
           { key:'device_management', access_key:'super_admin', label:'Device Management', href:'./device_management.html', description:'Chromebook inventory, in-house repairs and permanent loaner history' },
           // EAGLECAST_PHASE2A
           { key:'eaglecast_status', access_key:'super_admin', label:'EagleCast Displays', href:'./eaglecast_status.html', description:'Pair bench displays, view check-ins and revoke a display' },
+          { key:'eaglecast_display', access_key:'super_admin', label:'EagleCast Display Settings', href:'./eaglecast_display.html', description:'Per-screen caption, clock, next-bell and announcement ticker settings with a live preview (draft only)' },
           { key:'access_control', label: MODULES.access_control || 'Access Control', href:'./access_control.html', description:'Role policies, individual overrides, effective access and audit' }, // EAGLENEST_ACCESS_CONTROL_V1
           { key:'admin_roles', label: MODULES.admin_roles || 'Role Sources', href:'./admin_roles.html', description:'Manage upstream role and allowlist memberships' },
           { key:'schedule_readiness', access_key:'super_admin', label:'Schedule Readiness', href:'./schedule_readiness.html', description:'Preflight custom schedules and inspect projected student, teacher and room assignments' }, // EAGLENEST_SCHEDULE_READINESS_V1

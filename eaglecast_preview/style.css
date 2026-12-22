@@ -1,0 +1,112 @@
+:root { color-scheme: dark; font-family: system-ui, sans-serif; background: #0c1422; }
+* { box-sizing: border-box; }
+html, body { margin: 0; height: 100%; overflow: hidden; }
+body { background: #000; }
+#stage { position: fixed; inset: 0; display: grid; place-items: center; }
+.brand, .welcome .brand { font-weight: 800; letter-spacing: .11em; color: #f4ce78; }
+
+/* Neutral welcome screen: no student data, no bulletin content. */
+.welcome { text-align: center; padding: 6vw; color: #e9effa; }
+.welcome h1 { font-size: clamp(2.2rem, 6vw, 5rem); letter-spacing: -.03em; margin: .2em 0; }
+.welcome .status { font-size: clamp(1rem, 2.2vw, 1.6rem); color: #c1cde1; margin: .4em 0; }
+.welcome .hint { font-size: clamp(.8rem, 1.6vw, 1.1rem); color: #7f8ea8; margin-top: 2em; }
+
+/* Bulletin slide: the image fills the panel; the title is captioned below.
+   The media row is minmax(0, 1fr) and the media has min-height: 0 so the row can
+   shrink below the image's intrinsic height (which at 1920x1080 would otherwise
+   consume the whole viewport and push the caption off-screen). object-fit:
+   contain preserves the slide's aspect ratio inside the reserved space. */
+.slide { position: absolute; inset: 0; display: grid; grid-template-rows: minmax(0, 1fr) auto; background: #08111c; }
+.slide .media { width: 100%; height: 100%; min-height: 0; object-fit: contain; background: #08111c; }
+.slide .caption { padding: 2.2vh 4vw; background: #0c1422; border-top: 2px solid #f4ce78; }
+/* A screen whose settings turn the caption off collapses the footer entirely. */
+.slide.no-caption .caption { display: none; }
+.slide .caption strong { display: block; font-size: clamp(1.4rem, 4vw, 3.2rem); line-height: 1.1; color: #e9effa; overflow-wrap: anywhere; }
+
+/* Small, unobtrusive audio indicator: playback is always muted in Phase 1B. */
+#audio { position: fixed; right: 1.2vw; bottom: 1.2vh; font-size: clamp(.7rem, 1.4vw, 1rem);
+  letter-spacing: .08em; color: #f4ce78; background: rgba(12, 20, 34, .8); border: 1px solid #33445d;
+  border-radius: 999px; padding: .25em .8em; }
+
+/* ---- Optional widget layout (opt-in via ?widgets=sample) -------------------
+   Additive only. #screen is hidden until display.mjs reveals it after an
+   explicit ?widgets=sample opt-in, so with no opt-in the #stage layout above is
+   unchanged and no widget data is requested. The slides render into the
+   dedicated #slide-mount at their original aspect ratio (object-fit: contain);
+   they are centred in the main area and never cropped to make room for the
+   rail. The rail and ticker collapse completely (display: none) when hidden. */
+.screen { position: fixed; inset: 0; display: grid; grid-template-rows: minmax(0, 1fr) auto; background: #08111c; }
+.screen[hidden] { display: none; }
+.screen .content { display: grid; grid-template-columns: minmax(0, 1fr); min-width: 0; min-height: 0; }
+.screen.rail-on .content { grid-template-columns: minmax(0, 1fr) var(--rail-w, min(26vw, 460px)); }
+.screen .slide-mount { position: relative; min-width: 0; min-height: 0; }
+.screen .slide-mount .slide { position: relative; inset: auto; height: 100%; }
+
+/* Right rail: hidden entirely until .rail-on. The local clock stays visible
+   while the sample bell card collapses once its content expires. */
+.screen .rail { display: none; min-width: 0; padding: 3vh 1.6vw; background: #0c1422; border-left: 2px solid #f4ce78; align-content: center; gap: 3vh; }
+.screen.rail-on .rail { display: grid; }
+.screen .rail .clock { display: flex; align-items: baseline; gap: .4em; color: #e9effa; font-variant-numeric: tabular-nums; }
+.screen .rail .clock[hidden] { display: none; }
+.screen .rail .clock .time { font-size: clamp(2.4rem, 5.2vw, 5rem); font-weight: 800; letter-spacing: -.02em; }
+.screen .rail .clock .meridiem { font-size: clamp(1rem, 2vw, 1.8rem); font-weight: 700; color: #f4ce78; }
+.screen .rail .bell-card { display: grid; gap: 1.6vh; }
+.screen .rail .bell-card[hidden] { display: none; }
+.screen .rail .bell-now, .screen .rail .bell-next { margin: 0; padding: 1.2vh 1vw; background: #152239; border: 1px solid #31425e; border-radius: 10px; display: grid; gap: .2em; }
+.screen .rail .bell-now[hidden], .screen .rail .bell-next[hidden] { display: none; }
+.screen .rail .role { font-size: clamp(.7rem, 1.4vw, 1rem); letter-spacing: .12em; text-transform: uppercase; color: #f4ce78; }
+.screen .rail .period { font-size: clamp(1.3rem, 2.6vw, 2.4rem); color: #e9effa; }
+.screen .rail .detail { font-size: clamp(.85rem, 1.7vw, 1.2rem); color: #c1cde1; }
+.screen .rail .sample-tag { margin: 0; font-size: clamp(.7rem, 1.3vw, .95rem); letter-spacing: .06em; color: #7f8ea8; }
+
+/* Bottom announcement ticker: hidden until .ticker-on. The text travels across
+   the visible viewport. In reduced-motion mode it is shown as readable static
+   text with no travel and no clipping. */
+.screen .ticker { display: none; overflow: hidden; white-space: nowrap; background: #0c1422; border-top: 2px solid #f4ce78; }
+.screen.ticker-on .ticker { display: block; }
+.screen .ticker .track { display: inline-block; white-space: nowrap; padding: .6em 0; font-size: clamp(1rem, 2.2vw, 1.7rem); color: #e9effa; will-change: transform; animation: ticker-travel 18s linear infinite; }
+@keyframes ticker-travel { from { transform: translateX(var(--ticker-from, 100vw)); } to { transform: translateX(-100%); } }
+@media (prefers-reduced-motion: reduce) {
+  .screen .ticker { overflow: visible; }
+  .screen .ticker .track { animation: none; transform: none; white-space: normal; padding: .6em 4vw; text-align: center; }
+}
+
+/* ---- Screen profile: fixed-size TV frame, scaled uniformly to fit ----------
+   Applied (additive) only when a profile reaches the renderer via the preview
+   API. display.mjs adds `.scaled` and sets --ec-w / --ec-h (the TV panel in
+   pixels), --ec-scale, --ec-safe-* and the bounded widget px vars. Everything
+   inside the frame is sized from the frame (a frame-relative base font size plus
+   px vars), so the inline preview and the standalone preview look identical at
+   any browser viewport size — no viewport units can leak in. With no profile
+   none of these rules apply and the layout above is unchanged (the Pi path). */
+.screen.scaled {
+  inset: auto;
+  position: fixed;
+  top: 50%;
+  left: 50%;
+  width: calc(var(--ec-w, 1920) * 1px);
+  height: calc(var(--ec-h, 1080) * 1px);
+  padding: calc(var(--ec-safe-top, 0) * 1px) calc(var(--ec-safe-right, 0) * 1px) calc(var(--ec-safe-bottom, 0) * 1px) calc(var(--ec-safe-left, 0) * 1px);
+  transform: translate(-50%, -50%) scale(var(--ec-scale, 1));
+  transform-origin: center center;
+  font-size: calc(var(--ec-h, 1080) * 1px / 67.5); /* ~16px on a 1080-tall frame */
+}
+.screen.scaled.rail-on .content { grid-template-columns: minmax(0, 1fr) var(--rail-w, 460px); }
+.screen.scaled .rail { padding: 2em 1.9em; gap: 2em; }
+.screen.scaled .rail .clock .time { font-size: calc(var(--clock-size, 80) * 1px); }
+.screen.scaled .rail .clock .meridiem { font-size: 1.8em; }
+.screen.scaled .rail .role { font-size: 1em; }
+.screen.scaled .rail .bell-card { gap: 1em; }
+.screen.scaled .rail .bell-now, .screen.scaled .rail .bell-next { padding: .8em 1.2em; }
+.screen.scaled .rail .period { font-size: calc(var(--bell-size, 38) * 1px); }
+.screen.scaled .rail .detail { font-size: 1.2em; }
+.screen.scaled .rail .sample-tag { font-size: .95em; }
+.screen.scaled .ticker { min-height: calc(var(--ticker-h, 60) * 1px); }
+.screen.scaled.ticker-on .ticker { display: flex; align-items: center; }
+.screen.scaled .ticker .track { font-size: calc(var(--ticker-text, 27) * 1px); padding: 0; --ticker-from: calc(var(--ec-w, 1920) * 1px); }
+.screen.scaled .slide .caption { padding: 1.5em 4.8em; }
+.screen.scaled .slide .caption strong { font-size: 3.2em; }
+@media (prefers-reduced-motion: reduce) {
+  .screen.scaled .ticker .track { padding: .6em 2em; }
+}
+

@@ -31,9 +31,9 @@
     return data;
   }
 
-  function render(devices, published = new Map()) {
+  function render(devices, published = new Map(), publishedSettings = new Map()) {
     const body = $('ecDevices');
-    if (!devices.length) { body.innerHTML = '<tr><td colspan="7" class="ecMuted">No EagleCast displays are paired yet.</td></tr>'; return; }
+    if (!devices.length) { body.innerHTML = '<tr><td colspan="8" class="ecMuted">No EagleCast displays are paired yet.</td></tr>'; return; }
     body.innerHTML = devices.map((d) => {
       const status = d.status === 'revoked' ? '<span class="ecTag bad">Revoked</span>' : '<span class="ecTag good">Active</span>';
       const check = d.status === 'revoked' ? '—'
@@ -43,8 +43,12 @@
       const revision = d.last_reported_revision == null ? '—' : h(d.last_reported_revision);
       const publishedRevision = published.get(d.channel_id);
       const publishedCell = publishedRevision == null ? '—' : h(publishedRevision);
+      // Increment 2 — the applied settings revision (device-reported) vs published.
+      const appliedSettings = d.last_reported_settings_revision == null ? '—' : h(d.last_reported_settings_revision);
+      const pubSettings = publishedSettings.get(d.display_key);
+      const settingsCell = `${appliedSettings} / ${pubSettings == null ? '—' : h(pubSettings)}`;
       const revoke = d.status === 'revoked' ? '' : `<button type="button" class="ecSmall" data-revoke="${h(d.device_id)}">Revoke</button>`;
-      return `<tr><td>${h(d.display_name)}<div class="ecMuted">${h(d.device_id)}</div></td><td>${status}</td><td>${nice(d.last_checkin_at)}</td><td>${check}</td><td>${revision}<div class="ecMuted">${h(d.player_version || '')}</div></td><td>${publishedCell}</td><td>${revoke}</td></tr>`;
+      return `<tr><td>${h(d.display_name)}<div class="ecMuted">${h(d.device_id)}</div></td><td>${status}</td><td>${nice(d.last_checkin_at)}</td><td>${check}</td><td>${revision}<div class="ecMuted">${h(d.player_version || '')}</div></td><td>${publishedCell}</td><td>${settingsCell}</td><td>${revoke}</td></tr>`;
     }).join('');
   }
 
@@ -56,7 +60,17 @@
         api('/admin/eaglecast/publication').catch(() => ({ channels: [] }))
       ]);
       const published = new Map((publicationData.channels || []).map((c) => [c.channel_id, c.active_revision]));
-      render(deviceData.devices || [], published);
+      // Per-display published SETTINGS revision (Increment 2). Best effort: a display
+      // with no published settings simply shows “—”.
+      const keys = [...new Set((deviceData.devices || []).map((d) => d.display_key).filter(Boolean))];
+      const publishedSettings = new Map();
+      await Promise.all(keys.map(async (key) => {
+        try {
+          const view = await api(`/admin/eaglecast/display_settings?display_key=${encodeURIComponent(key)}`);
+          if (view?.published?.settings_revision != null) publishedSettings.set(key, view.published.settings_revision);
+        } catch { /* leave as unknown */ }
+      }));
+      render(deviceData.devices || [], published, publishedSettings);
       msg(`Stale threshold: ${Math.round((deviceData.stale_threshold_ms || 0) / 60000)} minutes. Server time ${nice(deviceData.server_time)}.`);
     } catch (e) { msg('Unable to load displays: ' + e.message, 'error'); }
   }

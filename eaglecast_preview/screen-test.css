@@ -1,0 +1,68 @@
+/* EagleCast Screen Test — read-only display check pattern + measurement readout.
+   The pattern fills the viewport so a TV that overscans or crops is obvious:
+   an exact-edge outline (first thing lost to overscan), two inset guides, a
+   labelled grid and labelled corner markers. The two panels are centred so the
+   four corners stay visible. */
+:root { color-scheme: dark; font-family: system-ui, sans-serif; }
+* { box-sizing: border-box; }
+html, body { margin: 0; height: 100%; }
+body { background: #08111c; color: #e9effa; overflow: hidden; }
+
+/* ---- Test pattern (fills the viewport) ------------------------------------ */
+.st-pattern { position: fixed; inset: 0; background: #08111c; }
+/* Labelled grid: 5% major cells over a 1% minor grid. */
+.st-grid {
+  position: absolute; inset: 0;
+  background-image:
+    linear-gradient(to right, rgba(244, 206, 120, .55) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(244, 206, 120, .55) 1px, transparent 1px),
+    linear-gradient(to right, rgba(120, 160, 220, .22) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(120, 160, 220, .22) 1px, transparent 1px);
+  background-size: 5% 5%, 5% 5%, 1% 1%, 1% 1%;
+}
+/* Exact viewport edge: if the TV crops the edges this line disappears. */
+.st-edge { position: absolute; inset: 0; border: 2px solid rgba(244, 206, 120, .9); }
+/* Inset guides (typical overscan safe areas). */
+.st-inset { position: absolute; border: 1px dashed rgba(244, 206, 120, .85); }
+.st-inset-1 { inset: 2.5%; }
+.st-inset-2 { inset: 5%; }
+.st-inset-label { position: absolute; top: 0; left: 0; transform: translateY(-100%);
+  font-size: 11px; letter-spacing: .06em; color: #f4ce78; background: rgba(8, 17, 28, .75); padding: 0 4px; }
+/* Centre ring: confirms horizontal/vertical centring. */
+.st-center { position: absolute; top: 50%; left: 50%; width: 28px; height: 28px; margin: -14px 0 0 -14px;
+  border: 2px solid rgba(244, 206, 120, .9); border-radius: 50%; }
+/* Labelled corner markers. */
+.st-corner { position: absolute; font-weight: 800; font-size: 14px; letter-spacing: .06em;
+  color: #08111c; background: #f4ce78; padding: 2px 7px; border-radius: 5px; }
+.st-tl { top: 6px; left: 6px; }
+.st-tr { top: 6px; right: 6px; }
+.st-bl { bottom: 6px; left: 6px; }
+.st-br { bottom: 6px; right: 6px; }
+
+/* ---- Panels (centred so the corners stay visible) ------------------------- */
+.st-panel { position: fixed; left: 50%; transform: translateX(-50%);
+  width: min(600px, calc(100vw - 24px)); max-height: 46vh; overflow: auto;
+  background: rgba(12, 20, 34, .94); border: 1px solid #33445d; border-radius: 12px;
+  padding: 12px 14px; }
+.st-readout { top: 16px; }
+.st-hdmi { bottom: 16px; }
+.st-panel h1 { font-size: 18px; margin: 0 0 2px; letter-spacing: -.01em; }
+.st-panel h2 { font-size: 15px; margin: 0; letter-spacing: -.01em; }
+.st-note { margin: 0 0 8px; color: #8b98a8; font-size: 12px; }
+.st-note code { color: #c1cde1; }
+
+/* ---- Measurement readout -------------------------------------------------- */
+.st-rows { display: grid; gap: 2px; margin: 8px 0; }
+.st-row { display: grid; grid-template-columns: 168px minmax(0, 1fr); gap: 8px; align-items: baseline; }
+.st-row dt { color: #8b98a8; font-size: 12px; text-transform: uppercase; letter-spacing: .05em; }
+.st-row dd { margin: 0; font-variant-numeric: tabular-nums; font-weight: 600; }
+.st-hdmi-head { display: flex; align-items: center; gap: .6em; margin-bottom: 4px; }
+.st-badge { margin-left: auto; font-size: 11px; text-transform: uppercase; letter-spacing: .05em;
+  padding: 2px 9px; border-radius: 999px; border: 1px solid #536885; color: #c1cde1; }
+.st-badge[data-status="ok"] { border-color: #2f7d4f; color: #8ee0ae; }
+.st-badge[data-status="ambiguous"] { border-color: #8a6d1f; color: #f4ce78; }
+.st-lines { margin: 6px 0; }
+.st-line { margin: 3px 0; font-variant-numeric: tabular-nums; }
+.st-button { margin-top: 4px; padding: 6px 12px; border-radius: 8px; border: 1px solid #536885;
+  background: #1d2530; color: inherit; font: inherit; cursor: pointer; }
+.st-button:hover { background: #25303f; }

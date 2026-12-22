@@ -1,0 +1,44 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>EagleCast Player</title>
+  <link rel="stylesheet" href="./style.css">
+  <script type="module" src="./preview-boot.mjs"></script>
+</head>
+<body>
+<main id="stage" aria-live="polite"></main>
+<!-- Optional widget layout: revealed only by display.mjs after an explicit
+     ?widgets=sample opt-in. The slides render into the dedicated #slide-mount so
+     rendering a slide can never replace the rail or the ticker. -->
+<section id="screen" class="screen" hidden aria-label="Bulletin with information rail">
+  <div class="content">
+    <div class="slide-mount" id="slide-mount"></div>
+    <aside class="rail" id="rail" aria-label="Information rail">
+      <div class="clock"><time class="time"></time><span class="meridiem"></span></div>
+      <div class="bell-card" id="bell-card" hidden>
+        <p class="bell-now"><span class="role">Now</span><strong class="period"></strong><small class="detail"></small></p>
+        <p class="bell-next"><span class="role">Next</span><strong class="period"></strong><small class="detail"></small></p>
+      </div>
+      <p class="sample-tag" id="sample-tag"></p>
+    </aside>
+  </div>
+  <footer class="ticker" id="ticker" aria-label="Announcements"><div class="track" id="ticker-track"></div></footer>
+</section>
+<template id="welcome">
+  <section class="welcome">
+    <p class="brand">AMERICAN DREAM SCHOOL</p>
+    <h1>High School Bulletin</h1>
+    <p class="status">No bulletin is available yet.</p>
+    <p class="hint">This screen shows a neutral welcome until a valid bulletin is published.</p>
+  </section>
+</template>
+<template id="slide">
+  <section class="slide">
+    <img class="media" alt="">
+    <div class="caption"><strong></strong></div>
+  </section>
+</template>
+</body>
+</html>
