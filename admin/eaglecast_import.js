@@ -141,7 +141,9 @@
       msg(`No new revision: ${why}.`, 'success');
       return;
     }
-    msg(`Imported as revision ${result.revision}${result.retry ? ' (retry of the same operation)' : ''}. Preview is ready.`, 'success');
+    // "Preview is ready" is reported by loadPreview ONLY once every staged image
+    // has decoded; here we only confirm the staged revision.
+    msg(`Imported as revision ${result.revision}${result.retry ? ' (retry of the same operation)' : ''}.`, 'success');
     await loadPreview(result.revision, token); // carry the SAME token across the handoff
   }
 
@@ -201,7 +203,10 @@
       source_url: savedSource?.source_url || '', deck_id: savedSource?.deck_id || ''
     };
     setPublishEnabled(Boolean(data.ready) && allDecoded);
-    if (!allDecoded) msg('Preview images failed to decode — publishing is disabled.', 'error');
+    // Report readiness ONLY after every staged image has decoded. A failed or
+    // superseded decode never reports "Preview is ready" and never enables Publish.
+    if (allDecoded && data.ready) msg('Preview is ready.', 'success');
+    else if (!allDecoded) msg('Preview images failed to decode — publishing is disabled.', 'error');
   }
 
   async function doPublish() {

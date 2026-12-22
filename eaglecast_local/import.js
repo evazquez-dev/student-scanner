@@ -90,7 +90,9 @@
         await loadPlan();
         return;
       }
-      msg(`Imported as revision ${result.revision} (${result.retry ? 'retry of the same operation' : 'new draft'}). Preview is ready.`, 'success');
+      // "Preview is ready" is reported by loadPreview ONLY once every staged image
+      // has decoded; here we only confirm the staged revision.
+      msg(`Imported as revision ${result.revision} (${result.retry ? 'retry of the same operation' : 'new draft'}).`, 'success');
       await loadPreview(result.revision);
     } catch (e) { msg('Import failed: ' + e.message, 'error'); }
   }
@@ -141,7 +143,10 @@
     const allDecoded = decoded.length > 0 && decoded.every(Boolean);
     preview = data;
     setPublishEnabled(Boolean(data.ready) && allDecoded);
-    if (!allDecoded) msg('Preview images failed to decode — publishing is disabled.', 'error');
+    // Report readiness ONLY after every staged image has decoded. A failed or
+    // superseded decode never reports "Preview is ready" and never enables Publish.
+    if (allDecoded && data.ready) msg('Preview is ready.', 'success');
+    else if (!allDecoded) msg('Preview images failed to decode — publishing is disabled.', 'error');
   }
 
   async function doPublish() {
