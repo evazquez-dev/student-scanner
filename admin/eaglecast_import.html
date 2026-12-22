@@ -1,0 +1,72 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="robots" content="noindex,nofollow">
+  <meta name="api-base" content="https://red-cake-77d5.evazquez-3e0.workers.dev/">
+  <meta name="google-client-id" content="690302076971-cmclpgcqko4lhuaetbeacu00ptl9jc4m.apps.googleusercontent.com">
+  <title>EagleCast · Bulletin Import · EagleNEST</title>
+  <script src="./shared_auth.js"></script>
+  <script src="https://accounts.google.com/gsi/client" async defer></script>
+  <link rel="stylesheet" href="./nav.css">
+  <link rel="stylesheet" href="./eaglecast_status.css">
+  <style>
+    .ecSlides { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 12px; }
+    .ecSlide { border: 1px solid rgba(148, 163, 184, .35); border-radius: 10px; padding: 8px; margin: 0; }
+    .ecSlide img { width: 100%; height: auto; border-radius: 6px; display: block; background: #0b1220; }
+    .ecSlide .ecIdx { font-weight: 700; }
+    .ecSlide figcaption { margin-top: 6px; font-size: .9em; }
+    .ecSkipped { opacity: .85; }
+    .ecField { display: block; margin: 8px 0; }
+    .ecField input[type="url"] { width: 100%; max-width: 640px; padding: 8px 10px; border-radius: 8px; border: 1px solid #33405580; background: #0f141b; color: #e7ebf0; }
+  </style>
+  <script>(()=>{try{document.documentElement.dataset.theme=localStorage.getItem('ss_theme_v1')||((matchMedia('(prefers-color-scheme: light)').matches)?'light':'dark')}catch{}})();</script>
+  <script src="./brand.js" defer></script><script src="./nav.js" defer></script>
+  <script src="./eaglecast_import.js?v=20261228-phase4c" defer></script>
+</head>
+<body data-module="super_admin">
+  <div class="ecShell">
+    <section id="ecLogin" class="ecCard ecLogin">
+      <h1>EagleCast — Bulletin Import</h1>
+      <p>System administrator access only. Sign in with your EagleNEST account.</p>
+      <div id="g_id_signin"></div><p id="ecLoginStatus" role="status">Checking session…</p>
+    </section>
+    <main id="ecApp" hidden>
+      <header class="ecHero ecCard">
+        <div>
+          <span class="ecEyebrow">EAGLENEST / SYSTEM ADMINISTRATION</span>
+          <h1>EagleCast — Bulletin Import</h1>
+          <p>Import the approved Google Slides deck for <strong>HS Lobby</strong>. Save the deck URL once, then import and preview on demand. Import never changes the TV; only <strong>Publish this revision</strong> does, and only after the exact previewed slides are shown.</p>
+        </div>
+        <div class="ecActions">
+          <button type="button" id="ecImport" class="ecButton ecPrimary">Import preview</button>
+        </div>
+      </header>
+      <div id="ecMessage" class="ecMessage" role="status" aria-live="polite"></div>
+      <section class="ecCard" aria-label="Google Slides source">
+        <h2>Saved Google Slides source</h2>
+        <p id="ecConfig" class="ecMuted">Loading configuration…</p>
+        <label class="ecField" for="ecSourceUrl">Google Slides deck URL
+          <input type="url" id="ecSourceUrl" inputmode="url" autocomplete="off" spellcheck="false"
+                 placeholder="https://docs.google.com/presentation/d/…/edit">
+        </label>
+        <div class="ecActions">
+          <button type="button" id="ecSaveSource" class="ecButton">Save URL</button>
+        </div>
+        <p class="ecMuted">Saved URL: <span id="ecSavedUrl">—</span></p>
+        <p class="ecMuted">Saving or importing a preview never changes the TV. The URL is validated against the approved deck; it can never authorize a different deck.</p>
+      </section>
+      <section id="ecPreviewCard" class="ecCard" aria-label="Import preview" hidden>
+        <h2>Preview (ordered) <span id="ecPreviewStatus" class="ecTag"></span></h2>
+        <p id="ecPreviewMeta" class="ecMuted"></p>
+        <div id="ecSlides" class="ecSlides"></div>
+        <h3>Skipped slides (excluded)</h3>
+        <ul id="ecSkipped" class="ecMuted"></ul>
+        <div class="ecActions">
+          <button type="button" id="ecPublish" class="ecButton ecPrimary" disabled>Publish this revision</button>
+        </div>
+      </section>
+    </main>
+  </div>
+</body>
+</html>
