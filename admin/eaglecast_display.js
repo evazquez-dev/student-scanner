@@ -23,6 +23,8 @@ import {
   const $ = (id) => document.getElementById(id);
   const DISPLAY = 'hs-lobby';
   const API_BASE = (document.querySelector('meta[name="api-base"]')?.content || '').replace(/\/+$/, '') + '/';
+  // Cache-busting token shared with the preview host (see tools/eaglecast_preview_assets.cjs).
+  const PREVIEW_BUILD = '20261228-preview1';
   const CLIENT_ID = document.querySelector('meta[name="google-client-id"]')?.content || '';
   const LOCAL = document.body?.dataset?.localRehearsal === '1';
   const LOCAL_SID = new URLSearchParams(location.search).get('sid') || '';
@@ -98,11 +100,10 @@ import {
           : 'Save a draft to enable publishing.';
     }
   }
-  // Playlist METADATA (with plain file names) for the full-screen preview, which
-  // fetches its own private assets.
-  let playlistMeta = { revision: null, items: [] };
-  const objectUrls = [];
-  function revokeUrls() { while (objectUrls.length) { try { URL.revokeObjectURL(objectUrls.pop()); } catch { /* best effort */ } } }
+  // The preview payload carries the already-fetched slide Blobs (structured
+  // cloneable) + the current draft settings. The preview host creates and revokes
+  // its OWN object URLs, so a full-screen snapshot survives the editor reloading
+  // or closing. Every authenticated asset read stays here in the editor.
 
   async function api(path, method = 'GET', payload) {
     const headers = new Headers();
@@ -124,8 +125,9 @@ import {
 
   // ---- Preview ------------------------------------------------------------
   function pushPreview() {
+    // Restrict to the exact origin, to the expected inline frame.
     const frame = $('edPreviewFrame');
-    frame?.contentWindow?.postMessage({ type: 'eaglecast-preview', playlist, settings }, '*');
+    frame?.contentWindow?.postMessage({ type: 'eaglecast-preview', playlist, settings }, location.origin);
   }
 
   // ---- Form ---------------------------------------------------------------
@@ -574,25 +576,22 @@ import {
   // WHILE loading, reload rather than mixing slides from different revisions.
   async function loadPlaylist(data, attempt = 0) {
     const target = data.playlist;
-    revokeUrls();
     if (!target || !target.revision) {
       playlist = { state: 'welcome', revision: null, items: [] };
-      playlistMeta = { revision: null, items: [] };
       $('edPreviewMeta').textContent = 'No published slide revision yet \u2014 the preview shows the neutral welcome.';
       pushPreview();
       return;
     }
     const items = [];
     for (const item of target.items) {
+      // Authenticated asset read stays in the editor; the preview receives the
+      // Blob itself (structured clone) and creates its own object URL.
       const blob = await apiBlob(`/admin/eaglecast/active_slide_asset/${encodeURIComponent(item.file)}?display_key=${encodeURIComponent(DISPLAY)}`);
-      const objectUrl = URL.createObjectURL(blob);
-      objectUrls.push(objectUrl);
-      items.push({ id: item.id, title: item.title, seconds: item.seconds, media: objectUrl });
+      items.push({ id: item.id, title: item.title, seconds: item.seconds, media: blob });
     }
     const again = await api(`/admin/eaglecast/display_settings?display_key=${encodeURIComponent(DISPLAY)}`);
     if (again.playlist?.revision !== target.revision && attempt < 3) return loadPlaylist(again, attempt + 1);
     playlist = { state: 'playing', revision: target.revision, items };
-    playlistMeta = { revision: target.revision, items: target.items.map((i) => ({ id: i.id, title: i.title, seconds: i.seconds, file: i.file })) };
     $('edPreviewMeta').textContent = `Active slide revision ${target.revision} \u00b7 ${items.length} slide(s)`;
     pushPreview();
   }
@@ -730,19 +729,32 @@ import {
 
   // Open a NEW TAB that renders the selected screen's playlist + the settings
   // currently in the editor (including UNSAVED changes). The tab reuses the
-  // canonical player renderer and fetches its own private assets; it performs no
-  // writes, so the saved draft and published settings are untouched.
+  // canonical player renderer and keeps `noopener`. The editor hands it the
+  // already-fetched slide Blobs + settings over a same-origin BroadcastChannel
+  // keyed by a fresh random id carried in the URL FRAGMENT (the only thing the
+  // URL carries). No session token and no API destination go to the tab, and the
+  // editor keeps every authenticated read. The snapshot survives the editor
+  // reloading or closing.
   function openFullPreview() {
-    const payload = { display_key: DISPLAY, playlist: playlistMeta, settings };
-    try { localStorage.setItem('eaglecast_display_preview_v1', JSON.stringify(payload)); } catch { /* storage unavailable */ }
-    const target = new URL('../eaglecast_preview/preview.html', location.href);
-    target.searchParams.set('standalone', '1');
-    target.searchParams.set('api', API_BASE);
-    if (sid()) target.searchParams.set('sid', sid());
-    window.open(target.href, '_blank', 'noopener');
+    const channelId = (crypto?.randomUUID?.() || `${Date.now().toString(36)}${Math.random().toString(36).slice(2)}`);
+    window.open(`../eaglecast_preview/preview.html?v=${PREVIEW_BUILD}#${channelId}`, '_blank', 'noopener');
+    const channel = new BroadcastChannel(`eaglecast-preview:${channelId}`);
+    let sent = false;
+    const sendSnapshot = () => {
+      if (sent) return;
+      sent = true;
+      try { channel.postMessage({ type: 'eaglecast-preview', playlist, settings }); } catch { /* best effort */ }
+      try { channel.close(); } catch { /* best effort */ }
+    };
+    channel.addEventListener('message', (event) => { if (event.data?.type === 'eaglecast-preview-ready') sendSnapshot(); });
+    // Safety net: do not leave an open channel if the tab never signals readiness.
+    setTimeout(() => { try { channel.close(); } catch { /* best effort */ } }, 20000);
   }
 
   window.addEventListener('message', (event) => {
+    if (event.origin !== location.origin) return;
+    const frame = $('edPreviewFrame');
+    if (!frame || event.source !== frame.contentWindow) return;
     if (event.data?.type === 'eaglecast-preview-ready') pushPreview();
   });
   $('edAddAnn').addEventListener('click', addAnnouncement);

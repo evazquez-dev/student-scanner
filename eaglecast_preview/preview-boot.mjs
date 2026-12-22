@@ -2,8 +2,17 @@
 //
 // preview.html is generated from the canonical player shell and loads THIS file
 // instead of the player's display.mjs. It sets the preview flag, loads the
-// canonical renderer, and renders a playlist + draft settings supplied by the
-// parent editor via postMessage. It makes no network request of its own.
+// canonical renderer, and renders a slide playlist + draft settings handed to it
+// by the editor. It makes NO network request of its own and reads NO credential;
+// there is no URL-based session and no URL-supplied API destination.
+//
+//   * INLINE (framed): the editor posts the payload over postMessage; this host
+//     accepts it only from the exact origin and the expected parent frame.
+//   * FULL-SCREEN (a top-level tab, opened with `noopener`): the editor passes
+//     the payload over a same-origin BroadcastChannel whose id rides in the URL
+//     fragment; the fragment is cleared as soon as it is read. The host creates
+//     and revokes its OWN object URLs for the slide Blobs it receives, so the
+//     snapshot keeps playing after the editor reloads or closes.
 //
 // The next-bell card is deliberately SAMPLE-ONLY here and clearly labelled; it
 // is confined to the preview and is not wired to any live schedule.
@@ -50,38 +59,47 @@ function apply(settings) {
   });
 }
 
-const STANDALONE = new URL(location.href).searchParams.get('standalone') === '1';
+// ---- Snapshot rendering ----------------------------------------------------
+// The editor hands over the already-fetched slide Blobs; this document creates
+// and revokes its OWN object URLs, so a full-screen snapshot survives the editor
+// reloading or closing. No fetch, no credential, no writes.
+const objectUrls = [];
+function revokeUrls() { while (objectUrls.length) { try { URL.revokeObjectURL(objectUrls.pop()); } catch { /* best effort */ } } }
 
-if (STANDALONE) {
-  void startStandalone();
-} else {
-  window.addEventListener('message', (event) => {
-    const message = event.data;
-    if (!message || message.type !== 'eaglecast-preview') return;
-    if (message.playlist) api.setPlaylist(message.playlist);
-    if (message.settings) apply(message.settings);
-  });
+function hydrate(playlist) {
+  revokeUrls();
+  const source = playlist && typeof playlist === 'object' ? playlist : {};
+  const items = [];
+  for (const item of (source.items || [])) {
+    if (!item) continue;
+    let media = item.media;
+    if (typeof media !== 'string') {
+      if (media instanceof Blob) {
+        try { media = URL.createObjectURL(media); objectUrls.push(media); } catch { continue; }
+      } else {
+        continue;
+      }
+    }
+    items.push({ id: item.id, title: item.title, seconds: item.seconds, media });
+  }
+  return items.length
+    ? { state: 'playing', revision: Number.isSafeInteger(source.revision) ? source.revision : 1, items }
+    : { state: 'welcome', revision: null, items: [] };
+}
 
-  // Tell the editor the preview is ready for its first render.
-  try {
-    window.parent?.postMessage({ type: 'eaglecast-preview-ready' }, '*');
-  } catch { /* no parent yet; the editor also pushes on load */ }
+function applySnapshot(message) {
+  if (!message || message.type !== 'eaglecast-preview') return;
+  if (message.playlist) api.setPlaylist(hydrate(message.playlist));
+  if (message.settings) apply(message.settings);
+}
 
+function showWelcome() {
   apply(null);
   api.setPlaylist({ state: 'welcome', revision: null, items: [] });
 }
 
-// Standalone (new-tab) mode: render the payload the editor stored for this tab,
-// fetching its own private slide assets with the editor's session. It performs
-// no writes, so the saved draft and published settings are untouched. The
-// canonical shell already fills the viewport (position: fixed; inset: 0) and
-// preserves each slide's aspect ratio (object-fit: contain).
-async function startStandalone() {
-  const params = new URL(location.href).searchParams;
-  const sid = params.get('sid') || '';
-  const apiBase = params.get('api') || (document.querySelector('meta[name="api-base"]')?.content || location.origin);
-  const base = apiBase.endsWith('/') ? apiBase : `${apiBase}/`;
-
+// Read-only "Full screen" button for a top-level (opened-tab) preview.
+if (window.parent === window) {
   const button = document.createElement('button');
   button.id = 'ecFullscreen';
   button.type = 'button';
@@ -92,24 +110,37 @@ async function startStandalone() {
     else document.documentElement.requestFullscreen?.();
   });
   document.body.appendChild(button);
+}
 
-  let payload = null;
-  try { payload = JSON.parse(localStorage.getItem('eaglecast_display_preview_v1') || 'null'); } catch { /* none */ }
-  const displayKey = payload?.display_key || 'hs-lobby';
-  const items = [];
-  for (const item of (payload?.playlist?.items || [])) {
-    if (!item || !item.file) continue;
-    try {
-      const response = await fetch(`${base}admin/eaglecast/active_slide_asset/${encodeURIComponent(item.file)}?display_key=${encodeURIComponent(displayKey)}`, {
-        headers: sid ? { 'x-admin-session': sid } : {},
-        cache: 'no-store'
+if (window.parent !== window) {
+  // INLINE iframe: accept the payload only from the exact origin and the
+  // expected parent frame.
+  window.addEventListener('message', (event) => {
+    if (event.origin !== location.origin) return;
+    if (event.source !== window.parent) return;
+    applySnapshot(event.data);
+  });
+  showWelcome();
+  try { window.parent.postMessage({ type: 'eaglecast-preview-ready' }, location.origin); } catch { /* no parent yet */ }
+} else {
+  // FULL-SCREEN tab: the editor passes the snapshot over a same-origin
+  // BroadcastChannel keyed by the id in the URL fragment. Read the id, then clear
+  // the fragment so it is not left in history.
+  const channelId = String(location.hash || '').replace(/^#/, '');
+  if (location.hash) { try { history.replaceState(null, '', `${location.pathname}${location.search}`); } catch { /* keep as-is */ } }
+  showWelcome();
+  // No channel id (an old/legacy link): an inert welcome with no asset fetch.
+  if (channelId) {
+    let channel = null;
+    try { channel = new BroadcastChannel(`eaglecast-preview:${channelId}`); } catch { channel = null; }
+    if (channel) {
+      channel.addEventListener('message', (event) => {
+        const message = event.data;
+        if (!message || message.type !== 'eaglecast-preview') return;
+        applySnapshot(message);
+        try { channel.close(); } catch { /* closed */ }
       });
-      if (!response.ok) continue;
-      items.push({ id: item.id, title: item.title, seconds: item.seconds, media: URL.createObjectURL(await response.blob()) });
-    } catch { /* skip an unavailable asset */ }
+      try { channel.postMessage({ type: 'eaglecast-preview-ready' }); } catch { /* no receiver */ }
+    }
   }
-  api.setPlaylist(items.length
-    ? { state: 'playing', revision: payload?.playlist?.revision ?? 1, items }
-    : { state: 'welcome', revision: null, items: [] });
-  apply(payload?.settings || null);
 }

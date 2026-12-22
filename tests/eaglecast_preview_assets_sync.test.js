@@ -28,10 +28,16 @@ test('the preview host boots the canonical renderer in preview mode (not synced)
   assert.match(boot, /import\(['"]\.\/display\.mjs['"]\)/);
   // The sample bell is confined to the preview and clearly labelled.
   assert.match(boot, /SAMPLE DATA/);
+  // No credential or URL-supplied API destination may be read from the URL, and
+  // the host issues no authenticated request of its own.
+  assert.doesNotMatch(boot, /searchParams\.get\(['"](?:sid|api|standalone)['"]\)/);
+  assert.doesNotMatch(boot, /x-admin-session/);
+  assert.doesNotMatch(boot, /active_slide_asset/);
+  assert.doesNotMatch(boot, /eaglecast_display_preview_v1/);
 });
 
 test('the generated preview page loads the preview host, not the player entry', () => {
   const html = fs.readFileSync(deliveredPath('preview.html'), 'utf8');
-  assert.match(html, /<script type="module" src="\.\/preview-boot\.mjs"><\/script>/);
+  assert.match(html, /<script type="module" src="\.\/preview-boot\.mjs\?v=[^"]+"><\/script>/);
   assert.match(html, /href="\.\/style\.css"/);
 });
