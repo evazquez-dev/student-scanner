@@ -60,6 +60,12 @@ let captionEnabled = true;
 // layout); with the widget opt-in it is the dedicated slide mount inside #screen,
 // so rendering a slide can never replace the rail or the ticker.
 let mount = stage;
+// Whether the widget/frame layout has been engaged, so the one-time switch to
+// `#slide-mount` happens at most once and never blanks the current image.
+let layoutEngaged = false;
+// Whether published settings own the presentation. Once true the legacy
+// ?widgets=sample fixture refresh must never overwrite them.
+let settingsActive = false;
 
 // Reveal the widget layout only for an EXACT ?widgets=sample opt-in. Fixture
 // presence alone never enables it; with no opt-in this returns false and no
@@ -69,8 +75,14 @@ function initWidgetLayout(force = false) {
   const screenEl = document.getElementById('screen');
   const slideMount = document.getElementById('slide-mount');
   if (!screenEl || !slideMount) return false; // markup missing: keep the default layout
+  // Move whatever is currently on screen (the current slide or the welcome) into
+  // the dedicated mount BEFORE switching, so revealing the layout never blanks the
+  // image, reloads it, or restarts the rotation timer.
+  const current = stage.firstElementChild;
+  if (current && current.parentNode !== slideMount) slideMount.appendChild(current);
   screenEl.hidden = false;
   mount = slideMount;
+  layoutEngaged = true;
   return true;
 }
 
@@ -290,6 +302,7 @@ function startWidgets() {
   let lastSuccessMs = null;
 
   function publish(nowMs) {
+    if (settingsActive) return; // published settings own the presentation
     widgetState = {
       model,
       fresh: Boolean(model) && snapshotFresh(lastSuccessMs, nowMs, FRESHNESS_MS),
@@ -303,6 +316,7 @@ function startWidgets() {
   }
 
   async function refresh() {
+    if (settingsActive) return; // published settings own the presentation
     try {
       const response = await fetch(FIXTURE_URL, { cache: 'no-store' });
       if (!response.ok) {
@@ -353,6 +367,11 @@ function startWidgets() {
 // playback continues undisturbed.
 function applyPlayerSettings(doc) {
   if (!doc || typeof doc !== 'object' || !doc.settings || typeof doc.settings !== 'object') return false;
+  // The first settings revision reveals the layout, PRESERVING the current slide
+  // (and its rotation timer): initWidgetLayout moves the on-screen node rather
+  // than clearing it. Published settings then own the presentation.
+  if (!layoutEngaged) initWidgetLayout(true);
+  settingsActive = true;
   const settings = doc.settings;
   applyScreenProfile({ screen: settings.screen, layout: settings.layout });
   captionEnabled = settings.caption !== false;
@@ -402,8 +421,9 @@ function startSettingsWidgets() {
   setInterval(() => renderWidgets(Date.now()), TICK_MS);
   setInterval(async () => {
     const doc = await loadSettings();
-    if (!doc) return;
-    applyPlayerSettings(doc);
+    if (!doc) return; // transient fetch failure / no publication: keep the last applied settings
+    // Acknowledge ONLY the exact revision the renderer successfully applied.
+    if (!applyPlayerSettings(doc)) return;
     // The player tells us whether this revision is already acknowledged; re-ack a
     // revision the player no longer considers applied (e.g. after a player restart).
     if (doc.applied !== true) await ackApplied(doc.settings_revision);
@@ -421,16 +441,20 @@ async function startPlayer() {
   const doc = await loadSettings();
   const hasSettings = !!doc && !!doc.settings;
   const optIn = isSampleOptIn(window.location.search);
-  // Reveal the widget/frame layout when the settings document drives this screen OR
-  // the local `?widgets=sample` opt-in is present. With neither, the #stage layout
-  // is unchanged (today's behaviour).
-  const layoutOn = initWidgetLayout(optIn || hasSettings);
-  let applied = false;
-  if (hasSettings) applied = applyPlayerSettings(doc);
-  if (hasSettings) startSettingsWidgets();
-  else if (layoutOn && optIn) startWidgets();
+  if (hasSettings) {
+    // Settings drive this screen from the start: reveal the layout, then apply.
+    initWidgetLayout(true);
+    applyPlayerSettings(doc);
+  } else if (optIn) {
+    // Legacy ?widgets=sample fixture layout, only while no published settings exist.
+    initWidgetLayout(true);
+    startWidgets();
+  }
+  // ALWAYS poll /api/settings. A revision may be published AFTER this page loaded
+  // (the kiosk-open-before-settings case); a null read keeps the last applied state.
+  startSettingsWidgets();
   renderWelcome();
   poll();
   setInterval(poll, 5000);
-  if (applied) await ackApplied(doc.settings_revision);
+  if (hasSettings) await ackApplied(doc.settings_revision);
 }
