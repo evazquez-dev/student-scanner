@@ -84,10 +84,51 @@
     savedSource = info.saved ? { source_url: info.saved.source_url, deck_id: info.saved.deck_id } : null;
     const configured = info.google_configured === true;
     $('ecConfig').innerHTML = `Google import configured: <span class="ecTag ${configured ? 'good' : 'warn'}">${configured ? 'yes' : 'no'}</span> · channel <code>${h(info.channel_id)}</code> · adapter <code>${h(info.adapter)}</code>`;
+    // Option 1 — the service-account SHARE TARGET (email only, never a key/token) with a Copy
+    // button, so the operator can share a new deck after a refused Save.
+    const email = String(info.service_account_email || '').trim();
+    $('ecServiceEmail').textContent = email || '—';
+    const copy = $('ecCopyEmail');
+    if (copy) copy.disabled = !email;
     $('ecSavedUrl').textContent = info.saved?.source_url || '—';
     // On reload (and after a save) show the saved CANONICAL URL in the field unless the
     // operator is actively editing it.
     if (info.saved?.source_url && document.activeElement !== $('ecSourceUrl')) $('ecSourceUrl').value = info.saved.source_url;
+  }
+
+  async function copyEmail() {
+    const email = String($('ecServiceEmail').textContent || '').trim();
+    if (!email || email === '—') { msg('No service-account email is configured.', 'error'); return; }
+    try {
+      if (navigator.clipboard?.writeText) await navigator.clipboard.writeText(email);
+      else {
+        const range = document.createRange(); range.selectNodeContents($('ecServiceEmail'));
+        const selection = getSelection(); selection.removeAllRanges(); selection.addRange(range);
+        document.execCommand('copy'); selection.removeAllRanges();
+      }
+      msg(`Copied ${email} — share the deck with this address as Viewer.`, 'success');
+    } catch { msg(`Copy failed. The service-account email is ${email}.`, 'error'); }
+  }
+
+  // Operator-facing message for a refused Save, by the mapped Worker error code. Inaccessible
+  // decks get Viewer-sharing guidance; configuration and temporary Google failures are distinct.
+  function saveFailureMessage(error) {
+    const email = String($('ecServiceEmail').textContent || '').trim();
+    const share = (email && email !== '—')
+      ? `In Google Slides open the deck → Share, add ${email} as Viewer, then press Save URL again.`
+      : 'Share the deck with the EagleCast service account as Viewer, then press Save URL again.';
+    switch (String(error?.message || '')) {
+      case 'import_source_not_readable':
+        return `The service account cannot read this deck. ${share} The previously saved source is unchanged.`;
+      case 'eaglecast_import_google_not_configured':
+        return 'Google import is not configured on the server, so the deck cannot be verified. Ask the system administrator. The previously saved source is unchanged.';
+      case 'import_source_read_failed':
+        return 'Google did not respond while verifying the deck (temporary failure). Try Save URL again. The previously saved source is unchanged.';
+      case 'import_source_not_approved':
+        return 'This channel is not an approved Google-import channel. Ask the system administrator. The previously saved source is unchanged.';
+      default:
+        return `Could not save the source: ${error?.message || error}. The previously saved source is unchanged.`;
+    }
   }
 
   async function loadSource() {
@@ -100,19 +141,26 @@
   async function saveSource() {
     const value = $('ecSourceUrl').value.trim();
     if (!value) { msg('Paste a Google Slides URL first.', 'error'); return; }
-    msg('Saving the source URL…');
-    // Saving breaks any current review seal and never publishes.
-    clearPreview();
+    // A Save invalidates the current review. Capture the token BEFORE the first await so a late
+    // response for a superseded Save (or an in-flight import) can never restore the review or
+    // overwrite newer state.
+    const token = clearPreview();
+    msg('Verifying the deck with the service account…');
+    let result;
     try {
-      const result = await api('/admin/eaglecast/import_source_save', 'POST', { channel_id: CHANNEL, source_url: value });
-      savedSource = { source_url: result.saved.source_url, deck_id: result.saved.deck_id };
-      $('ecSavedUrl').textContent = result.saved.source_url;
-      $('ecSourceUrl').value = result.saved.source_url;
-      await loadSource();
-      msg('Saved. The saved source is re-validated against the approved deck on every import.', 'success');
+      const payload = { channel_id: CHANNEL, source_url: value };
+      result = await api('/admin/eaglecast/import_source_save', 'POST', payload);
     } catch (e) {
-      msg('Could not save the source: ' + e.message, 'error');
+      if (token !== previewToken) return; // superseded by a newer edit/save/import
+      msg(saveFailureMessage(e), 'error');
+      return; // the pasted URL is left in place for retry; the saved source is untouched
     }
+    if (token !== previewToken) return; // superseded
+    savedSource = { source_url: result.saved.source_url, deck_id: result.saved.deck_id };
+    $('ecSavedUrl').textContent = result.saved.source_url;
+    $('ecSourceUrl').value = result.saved.source_url;
+    await loadSource();
+    if (token === previewToken) msg('Saved and verified. Import preview to review the new deck, then Publish this revision.', 'success');
   }
 
   // ---- Import + ordered preview -------------------------------------------
@@ -260,6 +308,7 @@
   // be published.
   $('ecSourceUrl').addEventListener('input', clearPreview);
   $('ecSaveSource').addEventListener('click', saveSource);
+  $('ecCopyEmail').addEventListener('click', copyEmail);
   $('ecImport').addEventListener('click', doImport);
   $('ecPublish').addEventListener('click', doPublish);
   authenticate();

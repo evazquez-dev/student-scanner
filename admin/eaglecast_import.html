@@ -19,10 +19,13 @@
     .ecSkipped { opacity: .85; }
     .ecField { display: block; margin: 8px 0; }
     .ecField input[type="url"] { width: 100%; max-width: 640px; padding: 8px 10px; border-radius: 8px; border: 1px solid #33405580; background: #0f141b; color: #e7ebf0; }
+    .ecShareRow { display: inline-flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-top: 6px; }
+    .ecShareRow code { padding: 2px 6px; border-radius: 6px; background: #0f141b; border: 1px solid #33405580; }
+    .ecButton.ecSmall { padding: 4px 10px; font-size: .85em; }
   </style>
   <script>(()=>{try{document.documentElement.dataset.theme=localStorage.getItem('ss_theme_v1')||((matchMedia('(prefers-color-scheme: light)').matches)?'light':'dark')}catch{}})();</script>
   <script src="./brand.js" defer></script><script src="./nav.js" defer></script>
-  <script src="./eaglecast_import.js?v=20261228-phase4c-cors" defer></script>
+  <script src="./eaglecast_import.js?v=20261229-option1-verify" defer></script>
 </head>
 <body data-module="super_admin">
   <div class="ecShell">
@@ -50,11 +53,17 @@
           <input type="url" id="ecSourceUrl" inputmode="url" autocomplete="off" spellcheck="false"
                  placeholder="https://docs.google.com/presentation/d/…/edit">
         </label>
+        <p class="ecMuted">Share this deck with the EagleCast service account as <strong>Viewer</strong> before saving:
+          <span class="ecShareRow">
+            <code id="ecServiceEmail">—</code>
+            <button type="button" id="ecCopyEmail" class="ecButton ecSmall" disabled>Copy email</button>
+          </span>
+        </p>
         <div class="ecActions">
           <button type="button" id="ecSaveSource" class="ecButton">Save URL</button>
         </div>
         <p class="ecMuted">Saved URL: <span id="ecSavedUrl">—</span></p>
-        <p class="ecMuted">Saving or importing a preview never changes the TV. The URL is validated against the approved deck; it can never authorize a different deck.</p>
+        <p class="ecMuted">Every <strong>Save URL</strong> verifies server-side that the service account can read the deck before it replaces the saved source. Saving or importing a preview never changes the TV, the current playlist or the display settings.</p>
       </section>
       <section id="ecPreviewCard" class="ecCard" aria-label="Import preview" hidden>
         <h2>Preview (ordered) <span id="ecPreviewStatus" class="ecTag"></span></h2>
