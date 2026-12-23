@@ -18,6 +18,28 @@
     return Number.isFinite(d.getTime()) ? d.toLocaleString('en-US', { dateStyle: 'medium', timeStyle: 'short', timeZone: 'America/New_York' }) : String(value);
   };
   const msg = (text, kind = '') => { const e = $('ecMessage'); e.className = `ecMessage ${kind}`.trim(); e.textContent = text; };
+  // The server-owned displays with their CURRENT names (from /admin/eaglecast/displays).
+  let displays = [];
+  const selectedKey = () => $('ecDisplay')?.value || 'hs-lobby';
+  const currentDisplay = () => displays.find((d) => d.display_key === selectedKey()) || null;
+  function syncNameInput() {
+    const input = $('ecDisplayName');
+    const display = currentDisplay();
+    if (input && display) input.value = display.display_name;
+  }
+  function renderDisplayOptions() {
+    const sel = $('ecDisplay');
+    if (!sel) return;
+    const prior = sel.value;
+    sel.replaceChildren(...displays.map((d) => {
+      const option = document.createElement('option');
+      option.value = d.display_key;
+      option.textContent = `${d.display_name} · ${d.display_key}`;
+      return option;
+    }));
+    if (prior && displays.some((d) => d.display_key === prior)) sel.value = prior;
+    syncNameInput();
+  }
 
   async function api(path, method = 'GET', payload) {
     const headers = new Headers();
@@ -55,10 +77,13 @@
   async function load() {
     msg('Loading displays…');
     try {
-      const [deviceData, publicationData] = await Promise.all([
+      const [deviceData, publicationData, displayData] = await Promise.all([
         api('/admin/eaglecast/devices'),
-        api('/admin/eaglecast/publication').catch(() => ({ channels: [] }))
+        api('/admin/eaglecast/publication').catch(() => ({ channels: [] })),
+        api('/admin/eaglecast/displays').catch((error) => ({ ok: false, displays: [], name_resolved: false, error: error.message }))
       ]);
+      displays = displayData.displays || [];
+      renderDisplayOptions();
       const published = new Map((publicationData.channels || []).map((c) => [c.channel_id, c.active_revision]));
       // Per-display published SETTINGS revision (Increment 2). Best effort: a display
       // with no published settings simply shows “—”.
@@ -71,18 +96,43 @@
         } catch { /* leave as unknown */ }
       }));
       render(deviceData.devices || [], published, publishedSettings);
-      msg(`Stale threshold: ${Math.round((deviceData.stale_threshold_ms || 0) / 60000)} minutes. Server time ${nice(deviceData.server_time)}.`);
+      // A load error is shown when the persisted display name could not be verified,
+      // so an operator never mistakes the registry default for the saved name.
+      if (deviceData.name_resolved === false || displayData.name_resolved === false) {
+        msg('Load error: the saved display name(s) could not be verified — the name store was unreadable. Names shown may be the registry default.', 'error');
+      } else {
+        msg(`Stale threshold: ${Math.round((deviceData.stale_threshold_ms || 0) / 60000)} minutes. Server time ${nice(deviceData.server_time)}.`);
+      }
     } catch (e) { msg('Unable to load displays: ' + e.message, 'error'); }
   }
 
   async function pair() {
-    msg('Generating a single-use pairing code…');
+    const displayKey = selectedKey();
+    msg(`Generating a single-use pairing code for ${currentDisplay()?.display_name || displayKey}…`);
     try {
-      const data = await api('/admin/eaglecast/pair_code', 'POST', { display_key: 'hs-lobby' });
-      $('ecPairResult').innerHTML = `<strong class="ecCode">${h(data.code)}</strong><div class="ecMuted">For ${h(data.display_name)} · expires ${nice(data.expires_at)} (${h(data.ttl_seconds)}s). Enter it on the Pi with the pairing prompt; it is single-use and is not stored in audit logs.</div>`;
-      msg('Pairing code created.', 'success');
+      const data = await api('/admin/eaglecast/pair_code', 'POST', { display_key: displayKey });
+      $('ecPairResult').innerHTML = `<strong class="ecCode">${h(data.code)}</strong><div class="ecMuted">For ${h(data.display_name)} (${h(data.display_key)}) · expires ${nice(data.expires_at)} (${h(data.ttl_seconds)}s). Enter it on the Pi with the pairing prompt; it is single-use and is not stored in audit logs.</div>`;
+      msg(data.name_resolved === false
+        ? 'Pairing code created, but the saved display name could not be verified.'
+        : 'Pairing code created.', data.name_resolved === false ? 'error' : 'success');
       await load();
     } catch (e) { msg('Unable to create a pairing code: ' + e.message, 'error'); }
+  }
+
+  // Rename the selected display (allowed before or after pairing). Persists the name
+  // by KEY; the device key, credential, channel, settings and check-in history stay.
+  async function rename() {
+    const displayKey = selectedKey();
+    const name = ($('ecDisplayName')?.value || '').trim();
+    if (!name) { msg('Enter a display name first.', 'error'); return; }
+    const display = currentDisplay();
+    if (!window.confirm(`Rename “${display ? display.display_name : displayKey}” to “${name}”? The display keeps its key, channel, credential, settings and check-in history.`)) return;
+    msg('Renaming display…');
+    try {
+      const result = await api('/admin/eaglecast/rename_display', 'POST', { display_key: displayKey, display_name: name });
+      msg(`Renamed “${result.previous_name}” to “${result.display_name}”.`, 'success');
+      await load();
+    } catch (e) { msg('Unable to rename display: ' + e.message, 'error'); }
   }
 
   async function revoke(deviceId) {
@@ -124,7 +174,9 @@
   }
 
   document.addEventListener('click', (e) => { const b = e.target.closest('[data-revoke]'); if (b) revoke(b.getAttribute('data-revoke')); });
+  $('ecDisplay')?.addEventListener('change', syncNameInput);
   $('ecPair').addEventListener('click', pair);
+  $('ecRename')?.addEventListener('click', rename);
   $('ecRefresh').addEventListener('click', load);
   authenticate();
 })();

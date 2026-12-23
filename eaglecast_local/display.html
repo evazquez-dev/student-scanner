@@ -25,9 +25,11 @@
         <div>
           <span class="ecEyebrow">EAGLENEST / LOCAL REHEARSAL</span>
           <h1>EagleCast — Display Settings</h1>
-          <p>Per-screen caption, clock, next-bell and announcement ticker for <strong>HS Lobby</strong>. Saves a <strong>draft</strong>, previews it with the real player renderer, and <strong>Publish settings</strong> sends the exact saved revision to the display.</p>
+          <p id="ecDisplayDesc">Per-screen caption, clock, next-bell and announcement ticker. Saves a <strong>draft</strong>, previews it with the real player renderer, and <strong>Publish settings</strong> sends the exact saved revision to the selected display.</p>
         </div>
         <div class="ecActions">
+          <label class="ecMuted" for="ecDisplaySelect">Display</label>
+          <select id="ecDisplaySelect" class="ecInput" aria-label="Display"></select>
           <button type="button" id="ecSave" class="ecButton ecPrimary">Save draft</button>
           <button type="button" id="ecPublish" class="ecButton" disabled>Publish settings</button>
           <button type="button" id="ecDefault" class="ecButton">Revert to default</button>

@@ -21,7 +21,10 @@ import {
 (() => {
   'use strict';
   const $ = (id) => document.getElementById(id);
-  const DISPLAY = 'hs-lobby';
+  const DISPLAY_DEFAULT = 'hs-lobby';
+  // The selected display (from ?display= or the selector). The Worker resolves the
+  // name and channel server-side; this only chooses which display to edit.
+  let DISPLAY = new URLSearchParams(location.search).get('display') || DISPLAY_DEFAULT;
   const API_BASE = (document.querySelector('meta[name="api-base"]')?.content || '').replace(/\/+$/, '') + '/';
   // Cache-busting token shared with the preview host (see tools/eaglecast_preview_assets.cjs).
   const PREVIEW_BUILD = '20261228-preview1';
@@ -31,6 +34,35 @@ import {
   const sid = () => (LOCAL ? LOCAL_SID : (window.EAGLENEST_AUTH?.getSid?.() || ''));
   const url = (path) => new URL(String(path).replace(/^\/+/, ''), API_BASE);
   const msg = (text, kind = '') => { const e = $('ecMessage'); e.className = `ecMessage ${kind}`.trim(); e.textContent = text; };
+  const esc = (v) => String(v ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+
+  // The server-owned displays with their CURRENT names. Loaded once; a display may
+  // be renamed on the Displays page, and this selector shows the resolved name.
+  let displays = [];
+  let displaysPromise = null;
+  function renderDisplaySelect() {
+    const sel = $('ecDisplaySelect');
+    if (!sel) return;
+    sel.replaceChildren(...displays.map((d) => {
+      const option = document.createElement('option');
+      option.value = d.display_key;
+      option.textContent = `${d.display_name} · ${d.display_key}`;
+      return option;
+    }));
+    if (displays.some((d) => d.display_key === DISPLAY)) sel.value = DISPLAY;
+    else if (displays[0]) DISPLAY = displays[0].display_key;
+  }
+  async function ensureDisplays() {
+    if (displays.length) return { name_resolved: true };
+    if (!displaysPromise) {
+      displaysPromise = api('/admin/eaglecast/displays').then((data) => {
+        displays = data.displays || [];
+        renderDisplaySelect();
+        return data;
+      }).catch((error) => { displaysPromise = null; throw error; });
+    }
+    return displaysPromise;
+  }
 
   function defaultSettings() {
     return { schema: 1, caption: true, clock: false, nextBell: { enabled: false, mode: 'sample' }, ticker: { enabled: false, announcements: [] } };
@@ -82,6 +114,7 @@ import {
   let published = null;
   let lastReported = null;
   let activeSlideRevision = null;
+  let currentDisplayName = DISPLAY;
   function markDirty() { dirty = true; updateActions(); }
   function updateActions() {
     const publish = $('ecPublish');
@@ -598,6 +631,9 @@ import {
 
   async function load() {
     msg('Loading display settings\u2026');
+    // Populate the display selector once (best effort — a failure here does not
+    // block editing the selected display, and a load error still surfaces below).
+    try { await ensureDisplays(); } catch { /* surfaced below if the name is unverifiable */ }
     let data;
     try {
       data = await api(`/admin/eaglecast/display_settings?display_key=${encodeURIComponent(DISPLAY)}`);
@@ -627,7 +663,15 @@ import {
     renderLayoutState();
     try {
       await loadPlaylist(data);
-      msg('Loaded. Changes are previewed immediately and saved with Save draft.', '');
+      // The heading reflects the CURRENT (possibly renamed) display name.
+      currentDisplayName = data.display_name || DISPLAY;
+      const desc = $('ecDisplayDesc');
+      if (desc) desc.innerHTML = `Per-screen caption, clock, next-bell and announcement ticker for <strong>${esc(currentDisplayName)}</strong>. Save a draft and preview it; <strong>Publish settings</strong> then sends the exact saved revision to the selected display.`;
+      if (data.name_resolved === false) {
+        msg('Load error: the saved display name could not be verified (the name store was unreadable); showing the registry default. Editing and Save draft still work.', 'error');
+      } else {
+        msg('Loaded. Changes are previewed immediately and saved with Save draft.', '');
+      }
     } catch (e) {
       // A preview-asset failure must NOT block editing or saving.
       $('edPreviewMeta').textContent = 'Slide preview unavailable: ' + e.message;
@@ -663,7 +707,7 @@ import {
       return;
     }
     const expected = published?.settings_revision ?? 0;
-    if (!window.confirm(`Publish settings revision ${savedDraft.settings_revision} to HS Lobby? The display will apply it on its next sync.`)) return;
+    if (!window.confirm(`Publish settings revision ${savedDraft.settings_revision} to “${currentDisplayName}”? The display will apply it on its next sync.`)) return;
     msg('Publishing settings\u2026');
     try {
       const result = await api('/admin/eaglecast/display_settings_publish', 'POST', {
@@ -764,6 +808,13 @@ import {
   $('ecPublish')?.addEventListener('click', publishSettings);
   $('ecDefault')?.addEventListener('click', revertToDefault);
   $('ecReload').addEventListener('click', load);
+  // Switching the selected display reloads that display's own draft/published/settings.
+  $('ecDisplaySelect')?.addEventListener('change', (event) => {
+    DISPLAY = event.target.value || DISPLAY_DEFAULT;
+    dirty = false; savedDraft = null; published = null; lastReported = null;
+    updateActions();
+    load();
+  });
   updateActions();
   authenticate();
 })();

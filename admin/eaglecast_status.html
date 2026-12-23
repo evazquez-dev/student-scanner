@@ -29,7 +29,11 @@
           <p>Pair a bench display and watch its check-ins. A check-in proves the player process is reporting; it does not confirm the physical TV is powered on or showing the bulletin.</p>
         </div>
         <div class="ecActions">
-          <button type="button" id="ecPair" class="ecButton ecPrimary">Generate HS Lobby pairing code</button>
+          <label class="ecMuted" for="ecDisplay">Display</label>
+          <select id="ecDisplay" class="ecInput" aria-label="Display"></select>
+          <button type="button" id="ecPair" class="ecButton ecPrimary">Generate pairing code</button>
+          <input id="ecDisplayName" class="ecInput" type="text" maxlength="120" placeholder="Display name" aria-label="Display name">
+          <button type="button" id="ecRename" class="ecButton">Rename display</button>
           <button type="button" id="ecRefresh" class="ecButton">Refresh</button>
         </div>
       </header>

@@ -11,6 +11,8 @@ h1{font-size:22px;margin:.2em 0} h2{font-size:16px;margin:.2em 0}
 .ecButton{border:1px solid #33405580;background:#1d2530;color:#e7ebf0;border-radius:8px;padding:8px 12px;cursor:pointer}
 .ecButton.ecPrimary{background:#c8a02a;border-color:#c8a02a;color:#1a1205;font-weight:600}
 .ecButton:disabled{opacity:.5;cursor:default}
+.ecInput{border:1px solid #33405580;background:#1d2530;color:#e7ebf0;border-radius:8px;padding:8px 10px;min-width:120px}
+.ecInput#ecDisplayName{min-width:200px}
 .ecSmall{border:1px solid #7a3a3a;background:#2a1414;color:#f3c9c9;border-radius:6px;padding:4px 8px;cursor:pointer;font-size:12px}
 .ecMessage{min-height:20px;color:#9fb0c3;margin:0 0 14px}
 .ecMessage.error{color:#f08a8a}.ecMessage.success{color:#7fd18a}
