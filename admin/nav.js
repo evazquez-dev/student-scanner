@@ -607,7 +607,7 @@
           // EAGLECAST_PHASE2A
           { key:'eaglecast_status', access_key:'super_admin', label:'EagleCast Displays', href:'./eaglecast_status.html', description:'Pair and rename the HS displays, view each display\'s check-ins and settings, and revoke a display' },
           { key:'eaglecast_display', access_key:'super_admin', label:'EagleCast Display Settings', href:'./eaglecast_display.html', description:'Per-screen caption, clock, next-bell and announcement ticker settings with a live preview (draft only)' },
-          { key:'eaglecast_import', access_key:'super_admin', label:'EagleCast Bulletin Import', href:'./eaglecast_import.html', description:'Save the approved HS Lobby Google Slides URL and import/preview it for an explicit publish' }, // EAGLECAST_PHASE4C
+          { key:'eaglecast_import', access_key:'eaglecast_bulletin_import', label:'EagleCast Bulletin Import', href:'./eaglecast_import.html', description:'Save the approved HS bulletin Google Slides URL (hs-daily feeds all three HS displays) and import/preview it for an explicit publish' }, // EAGLECAST_BULLETIN_IMPORT_DELEGATION
           { key:'access_control', label: MODULES.access_control || 'Access Control', href:'./access_control.html', description:'Role policies, individual overrides, effective access and audit' }, // EAGLENEST_ACCESS_CONTROL_V1
           { key:'admin_roles', label: MODULES.admin_roles || 'Role Sources', href:'./admin_roles.html', description:'Manage upstream role and allowlist memberships' },
           { key:'schedule_readiness', access_key:'super_admin', label:'Schedule Readiness', href:'./schedule_readiness.html', description:'Preflight custom schedules and inspect projected student, teacher and room assignments' }, // EAGLENEST_SCHEDULE_READINESS_V1
@@ -650,6 +650,9 @@
       if(it.key==='schedule_readiness')return !DEMO_MODE&&access?.role==='super_admin'&&can.super_admin===true&&!access?.view_as?.active&&!access?.view_as?.read_only; // EAGLENEST_SCHEDULE_READINESS_V1
       if(it.key==='staff_fidelity_collection_health')return !DEMO_MODE&&access?.role==='super_admin'&&can.super_admin===true&&!access?.view_as?.active&&!access?.view_as?.read_only; // EAGLENEST_STAFF_FIDELITY_COLLECTION_HEALTH_V1
       if(it.key==='diagnostic_reports')return !DEMO_MODE&&access?.role==='super_admin'&&can.super_admin===true&&!access?.view_as?.active&&!access?.view_as?.read_only;
+      // EAGLECAST_BULLETIN_IMPORT_DELEGATION: visible to Super Admin and to a delegated admin
+      // holding the effective capability; hidden in Demo and in read-only View As.
+      if(it.key==='eaglecast_import')return !DEMO_MODE&&can.eaglecast_bulletin_import===true&&!access?.view_as?.active&&!access?.view_as?.read_only;
       if(it.key==='counselor_academic'||it.key==='academic_programming'){const role=String(access?.role||'').trim().toLowerCase();if(role==='super_admin'&&can.super_admin===true)return true;if(can[it.key==='counselor_academic'?'academic_counseling_read':'academic_programming_read']===true)return true;if(can.counselor_dashboard!==true)return false;return role==='admin'?can.counselor_admin_review===true&&can.counselor_admin_review_academic===true:can.counselor_notes===true&&can.counselor_academic===true;}
       if(it.key==='shared_student_lists')return can.hallway===true&&can.shared_student_lists_view===true;
       if (Object.prototype.hasOwnProperty.call(can, it.key)) return can[it.key] === true;

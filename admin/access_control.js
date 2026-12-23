@@ -43,7 +43,9 @@
   }
 
   function levelSelect(cap,value,mode='role'){
-    const locked=['access_control','admin_roles','admin_dashboard'].includes(cap.id);
+    // EAGLECAST_BULLETIN_IMPORT_DELEGATION: an override-only capability is granted to a specific
+    // staff member, never to a whole role — the role-policy select is disabled here.
+    const locked=['access_control','admin_roles','admin_dashboard'].includes(cap.id)||(mode==='role'&&cap.override_only===true);
     const available=['inherit',...capLevels(cap)];
     const selected=currentPolicyName(cap,value);
     const opts=available.map(x=>{
@@ -54,11 +56,15 @@
   }
 
   function capabilityRow(cap,value,mode,extra=''){
+    const note=(mode==='role'&&cap.override_only===true)
+      ?'<div class="ac-level-note">Individual grant only — assign this on a specific staff member (User tab), not a role.</div>'
+      :'';
     return `<div class="ac-row">
       <div>
         <div class="ac-title">${esc(cap.label)}</div>
         <div class="ac-desc muted">${esc(cap.description)}</div>
         <div class="ac-level-note">Available here: ${esc(allowedText(cap))}</div>
+        ${note}
       </div>
       <div class="ac-control">${levelSelect(cap,value,mode)}${extra}</div>
     </div>`;

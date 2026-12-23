@@ -281,12 +281,27 @@
   async function authenticate() {
     try {
       const access = await api('/admin/access');
-      if (access.role !== 'super_admin' || access.can?.super_admin !== true) throw new Error('System administrator access is required.');
+      const role = String(access.role || '').trim().toLowerCase();
+      // Mutation-borne page: a read-only View As session must never open it (the menu is
+      // hidden in View As too).
+      if (access.view_as?.active === true || access.view_as?.read_only === true) {
+        const err = new Error('View as Teacher is read-only. Exit View as Teacher to open EagleCast Bulletin Import.');
+        err.accessDenied = true; throw err;
+      }
+      // Super Admin (independent of the new grant) OR an admin-role account holding the
+      // effective eaglecast_bulletin_import capability. Both the role and the capability
+      // are required for delegated access.
+      const canSuper = role === 'super_admin' && access.can?.super_admin === true;
+      const canDelegated = role === 'admin' && access.can?.eaglecast_bulletin_import === true;
+      if (!canSuper && !canDelegated) {
+        const err = new Error('EagleCast Bulletin Import requires an admin account with the EagleCast Bulletin Import permission.');
+        err.accessDenied = true; throw err;
+      }
       $('ecLogin').hidden = true; $('ecApp').hidden = false;
       await loadSource();
     } catch (e) {
       $('ecLoginStatus').textContent = e.message || String(e);
-      if (e.message === 'System administrator access is required.') return;
+      if (e?.accessDenied) return; // signed in but not authorized (or read-only View As): do not start sign-in
       let retries = 0;
       while (!window.google?.accounts?.id && retries++ < 60) await new Promise((r) => setTimeout(r, 100));
       if (!window.google?.accounts?.id) { $('ecLoginStatus').textContent = 'Google sign-in could not load.'; return; }
