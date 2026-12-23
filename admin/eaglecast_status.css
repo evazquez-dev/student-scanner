@@ -1,28 +1,104 @@
-/* EAGLECAST_PHASE2A — minimal super-admin device status page. */
-:root{color-scheme:dark light}
-body{margin:0;font:15px/1.5 system-ui,-apple-system,Segoe UI,Roboto,sans-serif;background:#0e1116;color:#e7ebf0}
+/* EAGLECAST_PHASE2A — minimal super-admin device status page.
+ *
+ * Themed with the shared EagleNEST appearance preference. The page <head> sets
+ * document.documentElement.dataset.theme from ss_theme_v1 (Light/Dark, or the OS
+ * when nothing is saved); these tokens swap between the dark default and
+ * :root[data-theme="light"]. No hard-coded dark colors remain, so the page follows
+ * the saved appearance on load, reload and live switching. */
+:root{
+  color-scheme:dark light;
+  --page:#0e1116;
+  --panel:#161b22;
+  --control:#1d2530;
+  --fg:#e7ebf0;
+  --muted:#8b98a8;
+  --border:#2a3240;
+  --border-strong:#33405580;
+  --accent:#c8a02a;
+  --accent-fg:#1a1205;
+  --good:#7fd18a;
+  --warn:#f4d35e;
+  --bad:#f08a8a;
+  --info:#9fb0c3;
+  --ec-table-border:#232c39;
+  --ec-input-bg:#0f141b;
+  --ec-input-border:#536885;
+  --ec-note:#c1cde1;
+  --ec-danger-border:#7a3a3a;
+  --ec-danger-bg:#2a1414;
+  --ec-danger-fg:#f3c9c9;
+  --ec-preview-bg:#08111c;
+  --ec-detected-bg:rgba(20,28,39,.5);
+  --ec-slide-border:rgba(148,163,184,.35);
+  --ec-slide-bg:#0b1220;
+  --ec-tag-good-bg:#12331f;--ec-tag-good-border:#1f5a34;
+  --ec-tag-warn-bg:#3a2f10;--ec-tag-warn-border:#6a561c;
+  --ec-tag-bad-bg:#331414;--ec-tag-bad-border:#6a2828;
+  --ec-badge-border:#536885;
+  --ec-badge-good-border:#2f7d4f;--ec-badge-good-fg:#8ee0ae;
+  --ec-badge-warn-border:#8a6d1f;--ec-badge-warn-fg:#f4ce78;
+  --ec-badge-muted-border:#3a4657;--ec-badge-muted-fg:#8b98a8;
+}
+:root[data-theme="light"]{
+  color-scheme:light;
+  --page:#f1f5f9;
+  --panel:#ffffff;
+  --control:#ffffff;
+  --fg:#0f172a;
+  --muted:#526278;
+  --border:#d7dfe9;
+  --border-strong:#cbd5e1;
+  --accent:#b8860b;
+  --accent-fg:#ffffff;
+  --good:#166534;
+  --warn:#92400e;
+  --bad:#b91c1c;
+  --info:#475569;
+  --ec-table-border:#e2e8f0;
+  --ec-input-bg:#ffffff;
+  --ec-input-border:#cbd5e1;
+  --ec-note:#334155;
+  --ec-danger-border:#e6b8b8;
+  --ec-danger-bg:#fdecec;
+  --ec-danger-fg:#b91c1c;
+  --ec-preview-bg:#e2e8f0;
+  --ec-detected-bg:rgba(241,245,249,.7);
+  --ec-slide-border:rgba(100,116,139,.35);
+  --ec-slide-bg:#e2e8f0;
+  --ec-tag-good-bg:#dcfce7;--ec-tag-good-border:#86efac;
+  --ec-tag-warn-bg:#fef3c7;--ec-tag-warn-border:#fcd34d;
+  --ec-tag-bad-bg:#fee2e2;--ec-tag-bad-border:#fca5a5;
+  --ec-badge-border:#cbd5e1;
+  --ec-badge-good-border:#86efac;--ec-badge-good-fg:#166534;
+  --ec-badge-warn-border:#fcd34d;--ec-badge-warn-fg:#92400e;
+  --ec-badge-muted-border:#cbd5e1;--ec-badge-muted-fg:#526278;
+}
+body{margin:0;font:15px/1.5 system-ui,-apple-system,Segoe UI,Roboto,sans-serif;background:var(--page);color:var(--fg)}
 .ecShell{max-width:960px;margin:0 auto;padding:20px}
-.ecCard{background:#161b22;border:1px solid #2a3240;border-radius:12px;padding:18px;margin:0 0 16px}
+.ecCard{background:var(--panel);border:1px solid var(--border);border-radius:12px;padding:18px;margin:0 0 16px}
 .ecLogin{max-width:420px;margin:14vh auto}
-.ecEyebrow{display:block;font-size:11px;letter-spacing:.14em;color:#8b98a8}
+.ecEyebrow{display:block;font-size:11px;letter-spacing:.14em;color:var(--muted)}
 .ecHero{display:flex;gap:16px;justify-content:space-between;flex-wrap:wrap}
 h1{font-size:22px;margin:.2em 0} h2{font-size:16px;margin:.2em 0}
 .ecActions{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
-.ecButton{border:1px solid #33405580;background:#1d2530;color:#e7ebf0;border-radius:8px;padding:8px 12px;cursor:pointer}
-.ecButton.ecPrimary{background:#c8a02a;border-color:#c8a02a;color:#1a1205;font-weight:600}
+.ecButton{border:1px solid var(--border-strong);background:var(--control);color:var(--fg);border-radius:8px;padding:8px 12px;cursor:pointer}
+.ecButton:hover:not(:disabled){border-color:var(--accent)}
+.ecButton:focus-visible{outline:2px solid var(--accent);outline-offset:1px}
+.ecButton.ecPrimary{background:var(--accent);border-color:var(--accent);color:var(--accent-fg);font-weight:600}
 .ecButton:disabled{opacity:.5;cursor:default}
-.ecInput{border:1px solid #33405580;background:#1d2530;color:#e7ebf0;border-radius:8px;padding:8px 10px;min-width:120px}
+.ecInput{border:1px solid var(--border-strong);background:var(--control);color:var(--fg);border-radius:8px;padding:8px 10px;min-width:120px}
+.ecInput:focus-visible{outline:2px solid var(--accent);outline-offset:1px}
 .ecInput#ecDisplayName{min-width:200px}
-.ecSmall{border:1px solid #7a3a3a;background:#2a1414;color:#f3c9c9;border-radius:6px;padding:4px 8px;cursor:pointer;font-size:12px}
-.ecMessage{min-height:20px;color:#9fb0c3;margin:0 0 14px}
-.ecMessage.error{color:#f08a8a}.ecMessage.success{color:#7fd18a}
-.ecMuted{color:#8b98a8;font-size:13px}
-.ecPairResult strong.ecCode{font:600 34px/1.2 ui-monospace,Menlo,Consolas,monospace;letter-spacing:.14em;color:#f4d35e}
+.ecSmall{border:1px solid var(--ec-danger-border);background:var(--ec-danger-bg);color:var(--ec-danger-fg);border-radius:6px;padding:4px 8px;cursor:pointer;font-size:12px}
+.ecMessage{min-height:20px;color:var(--info);margin:0 0 14px}
+.ecMessage.error{color:var(--bad)}.ecMessage.success{color:var(--good)}
+.ecMuted{color:var(--muted);font-size:13px}
+.ecPairResult strong.ecCode{font:600 34px/1.2 ui-monospace,Menlo,Consolas,monospace;letter-spacing:.14em;color:var(--warn)}
 .ecTableWrap{overflow:auto}
 .ecTable{width:100%;border-collapse:collapse}
-.ecTable th,.ecTable td{text-align:left;padding:9px 10px;border-bottom:1px solid #232c39;vertical-align:top}
-.ecTable th{font-size:12px;text-transform:uppercase;letter-spacing:.06em;color:#8b98a8}
+.ecTable th,.ecTable td{text-align:left;padding:9px 10px;border-bottom:1px solid var(--ec-table-border);vertical-align:top}
+.ecTable th{font-size:12px;text-transform:uppercase;letter-spacing:.06em;color:var(--muted)}
 .ecTag{display:inline-block;border-radius:999px;padding:2px 9px;font-size:12px;font-weight:600}
-.ecTag.good{background:#12331f;color:#7fd18a;border:1px solid #1f5a34}
-.ecTag.warn{background:#3a2f10;color:#f4d35e;border:1px solid #6a561c}
-.ecTag.bad{background:#331414;color:#f08a8a;border:1px solid #6a2828}
+.ecTag.good{background:var(--ec-tag-good-bg);color:var(--good);border:1px solid var(--ec-tag-good-border)}
+.ecTag.warn{background:var(--ec-tag-warn-bg);color:var(--warn);border:1px solid var(--ec-tag-warn-border)}
+.ecTag.bad{background:var(--ec-tag-bad-bg);color:var(--bad);border:1px solid var(--ec-tag-bad-border)}

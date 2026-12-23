@@ -1,42 +1,47 @@
-/* EAGLECAST Display Settings (Increment 1) — editor layout on top of eaglecast_status.css. */
+/* EAGLECAST Display Settings (Increment 1) — editor layout on top of eaglecast_status.css.
+ * Uses the shared EagleCast tokens so the editor follows the saved Light/Dark/System
+ * appearance. The preview iframe keeps rendering the real (dark) player output; only
+ * the surrounding editor chrome is themed. */
 .edGrid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(320px, 44%); gap: 16px; align-items: start; }
 @media (max-width: 1040px) { .edGrid { grid-template-columns: 1fr; } }
-.edToggle { display: flex; align-items: center; gap: .6em; padding: 9px 0; border-bottom: 1px solid #232c39; }
+.edToggle { display: flex; align-items: center; gap: .6em; padding: 9px 0; border-bottom: 1px solid var(--ec-table-border); }
 .edToggle:last-of-type { border-bottom: 0; }
 .edToggle input { width: 18px; height: 18px; }
 .edToggle label { cursor: pointer; }
 .edToggle .ecMuted { margin-left: auto; }
-.edAnn { border: 1px solid #2a3240; border-radius: 10px; padding: 10px; margin: 8px 0; display: grid; gap: 8px; }
+.edAnn { border: 1px solid var(--border); border-radius: 10px; padding: 10px; margin: 8px 0; display: grid; gap: 8px; }
 .edAnnRow { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
-.edAnnRow input[type="text"] { flex: 1; min-width: 180px; padding: 7px 9px; border-radius: 7px; border: 1px solid #536885; background: #0f141b; color: inherit; }
-.edAnnRow input[type="datetime-local"] { padding: 6px 8px; border-radius: 7px; border: 1px solid #536885; background: #0f141b; color: inherit; }
-.edAnnRow button { border: 1px solid #536885; background: #1d2530; color: inherit; border-radius: 7px; padding: 5px 9px; cursor: pointer; }
+.edAnnRow input[type="text"] { flex: 1; min-width: 180px; padding: 7px 9px; border-radius: 7px; border: 1px solid var(--ec-input-border); background: var(--ec-input-bg); color: inherit; }
+.edAnnRow input[type="datetime-local"] { padding: 6px 8px; border-radius: 7px; border: 1px solid var(--ec-input-border); background: var(--ec-input-bg); color: inherit; }
+.edAnnRow button { border: 1px solid var(--ec-input-border); background: var(--control); color: inherit; border-radius: 7px; padding: 5px 9px; cursor: pointer; }
+.edAnnRow button:hover:not(:disabled) { border-color: var(--accent); }
+.edAnnRow button:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
 .edAnnRow button:disabled { opacity: .4; cursor: default; }
 .edPreview { position: sticky; top: 12px; }
 .edOpenRow { margin: 10px 0 0; }
-.edPreviewFrame { width: 100%; aspect-ratio: 16 / 9; border: 1px solid #2a3240; border-radius: 10px; background: #08111c; display: block; }
-.edNote { color: #8b98a8; font-size: 12px; margin: 6px 0 0; }
-.edFieldset { border: 1px solid #2a3240; border-radius: 10px; padding: 10px 12px; margin: 12px 0; }
-.edFieldset legend { padding: 0 6px; color: #8b98a8; font-size: 12px; text-transform: uppercase; letter-spacing: .06em; }
+.edPreviewFrame { width: 100%; aspect-ratio: 16 / 9; border: 1px solid var(--border); border-radius: 10px; background: var(--ec-preview-bg); display: block; }
+.edNote { color: var(--muted); font-size: 12px; margin: 6px 0 0; }
+.edFieldset { border: 1px solid var(--border); border-radius: 10px; padding: 10px 12px; margin: 12px 0; }
+.edFieldset legend { padding: 0 6px; color: var(--muted); font-size: 12px; text-transform: uppercase; letter-spacing: .06em; }
 /* Screen & layout controls (Increment 2A). */
 .edLayoutGrid { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 8px 14px; margin: 6px 0 10px; }
 .edLayoutRow { display: flex; align-items: center; gap: .6em; padding: 5px 0; }
 .edLayoutRow label { min-width: 150px; }
-.edLayoutRow input[type="number"], .edLayoutRow select { padding: 6px 8px; border-radius: 7px; border: 1px solid #536885; background: #0f141b; color: inherit; width: 110px; }
+.edLayoutRow input[type="number"], .edLayoutRow select { padding: 6px 8px; border-radius: 7px; border: 1px solid var(--ec-input-border); background: var(--ec-input-bg); color: inherit; width: 110px; }
 .edLayoutRow.edSlider { display: grid; grid-template-columns: 150px minmax(0, 1fr) auto; gap: .8em; }
 .edLayoutRow.edSlider input[type="range"] { width: 100%; }
-.edLayoutRow .edSliderValue { font-variant-numeric: tabular-nums; color: #c1cde1; min-width: 64px; text-align: right; }
-#edLayoutState.edLayoutOn { color: #f4ce78; }
+.edLayoutRow .edSliderValue { font-variant-numeric: tabular-nums; color: var(--ec-note); min-width: 64px; text-align: right; }
+#edLayoutState.edLayoutOn { color: var(--warn); }
 /* Detected display (Increment 2B). */
-.edDetected { border: 1px solid #2a3240; border-radius: 10px; padding: 10px 12px; margin: 0 0 12px; background: rgba(20, 28, 39, .5); }
+.edDetected { border: 1px solid var(--border); border-radius: 10px; padding: 10px 12px; margin: 0 0 12px; background: var(--ec-detected-bg); }
 .edDetectedHead { display: flex; align-items: center; gap: .6em; margin-bottom: 6px; }
-.edBadge { font-size: 11px; text-transform: uppercase; letter-spacing: .05em; padding: 2px 8px; border-radius: 999px; border: 1px solid #536885; color: #c1cde1; }
-.edBadge.good { border-color: #2f7d4f; color: #8ee0ae; }
-.edBadge.warn { border-color: #8a6d1f; color: #f4ce78; }
-.edBadge.muted { border-color: #3a4657; color: #8b98a8; }
+.edBadge { font-size: 11px; text-transform: uppercase; letter-spacing: .05em; padding: 2px 8px; border-radius: 999px; border: 1px solid var(--ec-badge-border); color: var(--ec-note); }
+.edBadge.good { border-color: var(--ec-badge-good-border); color: var(--ec-badge-good-fg); }
+.edBadge.warn { border-color: var(--ec-badge-warn-border); color: var(--ec-badge-warn-fg); }
+.edBadge.muted { border-color: var(--ec-badge-muted-border); color: var(--ec-badge-muted-fg); }
 .edDetectedLine { margin: 3px 0; font-variant-numeric: tabular-nums; }
 .edDetectedWhy { margin: 4px 0 0; }
-.edDetectedApplied { color: #8ee0ae; }
+.edDetectedApplied { color: var(--ec-badge-good-fg); }
 /* Read-only Screen Test link (Increment 2C) — pushed to the right of the head. */
-.edScreenTest { margin-left: auto; font-size: 12px; color: #f4ce78; text-decoration: none; white-space: nowrap; }
+.edScreenTest { margin-left: auto; font-size: 12px; color: var(--warn); text-decoration: none; white-space: nowrap; }
 .edScreenTest:hover { text-decoration: underline; }

@@ -12,15 +12,15 @@
   <link rel="stylesheet" href="./eaglecast_status.css">
   <style>
     .ecSlides { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 12px; }
-    .ecSlide { border: 1px solid rgba(148, 163, 184, .35); border-radius: 10px; padding: 8px; margin: 0; }
-    .ecSlide img { width: 100%; height: auto; border-radius: 6px; display: block; background: #0b1220; }
+    .ecSlide { border: 1px solid var(--ec-slide-border); border-radius: 10px; padding: 8px; margin: 0; }
+    .ecSlide img { width: 100%; height: auto; border-radius: 6px; display: block; background: var(--ec-slide-bg); }
     .ecSlide .ecIdx { font-weight: 700; }
     .ecSlide figcaption { margin-top: 6px; font-size: .9em; }
     .ecSkipped { opacity: .85; }
     .ecField { display: block; margin: 8px 0; }
-    .ecField input[type="url"] { width: 100%; max-width: 640px; padding: 8px 10px; border-radius: 8px; border: 1px solid #33405580; background: #0f141b; color: #e7ebf0; }
+    .ecField input[type="url"] { width: 100%; max-width: 640px; padding: 8px 10px; border-radius: 8px; border: 1px solid var(--border-strong); background: var(--ec-input-bg); color: var(--fg); }
     .ecShareRow { display: inline-flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-top: 6px; }
-    .ecShareRow code { padding: 2px 6px; border-radius: 6px; background: #0f141b; border: 1px solid #33405580; }
+    .ecShareRow code { padding: 2px 6px; border-radius: 6px; background: var(--ec-input-bg); border: 1px solid var(--border-strong); }
     .ecButton.ecSmall { padding: 4px 10px; font-size: .85em; }
   </style>
   <script>(()=>{try{document.documentElement.dataset.theme=localStorage.getItem('ss_theme_v1')||((matchMedia('(prefers-color-scheme: light)').matches)?'light':'dark')}catch{}})();</script>
