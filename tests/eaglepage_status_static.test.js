@@ -131,3 +131,15 @@ test('the preview is evidence-gated and scoped to the selected date', () => {
   assert.match(js, /last reported an empty day/);
 });
 
+test('the dashboard and rehearsal pages pin the Phase 3A asset version', () => {
+  // Both actual pages must request the Phase 3A build of the shared preview assets;
+  // a stale cache key would serve the pre-remediation JavaScript and CSS.
+  const pages = ['admin/eaglepage_status.html', 'eaglepage_local/index.html'];
+  for (const page of pages) {
+    const html = read(page);
+    assert.match(html, /eaglepage_status\.js\?v=20261228-phase3a/, `${page} must pin the Phase 3A JavaScript`);
+    assert.match(html, /eaglepage_status\.css\?v=20261228-phase3a/, `${page} must pin the Phase 3A stylesheet`);
+    assert.doesNotMatch(html, /20261228-phase2a/, `${page} must not pin the stale Phase 2A cache key`);
+  }
+});
+
