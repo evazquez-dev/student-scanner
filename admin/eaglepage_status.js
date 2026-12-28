@@ -334,6 +334,13 @@
     liveStarted = true;
     setInterval(renderAll, TICK_MS);
     setInterval(() => { if (!document.hidden) load(); }, REFRESH_MS);
+    // The preview ages on the same tick, so its evidence expires with no click.
+    setInterval(previewTick, TICK_MS);
+    // Recheck on tab resume: time spent hidden counts toward the deadline.
+    document.addEventListener('visibilitychange', () => {
+      if (document.hidden) return;
+      previewRecheck();
+    });
   }
 
   async function authenticate() {
@@ -405,12 +412,14 @@
   let previewStarted = false;
   // The source choice, the Custom draft and the removal selections are scoped to
   // the selected date. A date opens with its own draft (the default choice the
-  // first time it is seen); a new date never inherits the prior date's state.
-  const previewDrafts = new Map();   // date -> { choice, customRows, removals }
+  // first time it is seen); a new date never inherits the prior date's state. Each
+  // draft also keeps the freshness deadline its own removal selection rests on, so
+  // a selection can be revalidated after another date has been open.
+  const previewDrafts = new Map();   // date -> { choice, customRows, removals, removalDeadline }
   const draftFor = (date) => {
     let draft = previewDrafts.get(date);
     if (!draft) {
-      draft = { choice: PREVIEW_DEFAULT_CHOICE, customRows: [], removals: [] };
+      draft = { choice: PREVIEW_DEFAULT_CHOICE, customRows: [], removals: [], removalDeadline: null };
       previewDrafts.set(date, draft);
     }
     return draft;
@@ -418,6 +427,101 @@
   const currentChoice = () => draftFor(previewDate).choice;
   const currentCustomRows = () => draftFor(previewDate).customRows;
   const currentRemovals = () => draftFor(previewDate).removals;
+
+  // --- Evidence freshness deadline (aged locally on a MONOTONIC clock) -------
+  // The Worker states the deadline for the observed evidence (`observed.expires_at`,
+  // in Worker time) and the server time it was computed at. The lifetime at the
+  // response is that difference. The browser ages it with its own MONOTONIC elapsed
+  // time (`performance.now()`), measured from when the request was issued, so a
+  // wall-clock jump cannot move the window, tab-hiding timer throttling cannot
+  // stretch it, and a response that lands after its own deadline (a late response)
+  // is expired on arrival.
+  const monotonicNow = () => (typeof performance !== 'undefined' && typeof performance.now === 'function'
+    ? performance.now() : Date.now());
+  let previewDeadline = null;         // monotonic deadline of the evidence on screen (null = not stated)
+  let previewExpiredRendered = false; // the expired presentation is already on screen
+
+  const previewLifetimeMs = (data) => {
+    const deadline = Date.parse(data?.observed?.expires_at ?? '');
+    const server = Date.parse(data?.server_time ?? '');
+    if (!Number.isFinite(deadline) || !Number.isFinite(server)) return null;
+    return Math.max(0, deadline - server);      // remaining lifetime at response time
+  };
+
+  // The state of the evidence behind a response. A removal control may only be
+  // offered on 'fresh': stale evidence, incomplete evidence, or a response that
+  // states no freshness deadline at all withholds it (missing evidence is never
+  // permissive).
+  function evidenceState(data, deadline) {
+    if (!data) return 'none';
+    if (data.evidence_fresh !== true) return 'stale';
+    if (data.evidence_complete !== true) return 'incomplete';
+    if (!Number.isFinite(deadline)) return 'undated';
+    return monotonicNow() >= deadline ? 'expired' : 'fresh';
+  }
+  const previewState = () => evidenceState(previewData, previewDeadline);
+  const previewSelectable = () => previewState() === 'fresh';
+  const previewEvidenceExpired = () => ['expired', 'stale'].includes(previewState());
+
+  // The removal keys a date may currently select: fresh, COMPLETE evidence with a
+  // stated deadline that has not passed here (the Worker also withholds stale,
+  // incomplete and ambiguous rows).
+  const selectableRemovals = (data = previewData, deadline = previewDeadline) => (
+    evidenceState(data, deadline) === 'fresh' && Array.isArray(data.removal_candidates)
+      ? data.removal_candidates : []);
+
+  // A selection is kept only while the fresh evidence still offers that exact
+  // identity/key. When the evidence expires, goes stale or changes (the row key is
+  // derived from the Algo event ID and its time), the selection is cleared for
+  // that date; every other date's draft is left alone.
+  function pruneRemovalSelection(data, date, deadline = previewDeadline) {
+    const draft = draftFor(date);
+    if (!draft.removals.length) return;
+    const eligible = new Set(selectableRemovals(data, deadline));
+    draft.removals = draft.removals.filter((key) => eligible.has(key));
+  }
+
+  // Expiry clears the selected date's selection outright (a late response can never
+  // re-add it: keys only enter a draft from an operator checkbox event).
+  function clearRemovalSelection(date = previewDate) {
+    const draft = draftFor(date);
+    if (!draft.removals.length) return;
+    draft.removals = [];
+  }
+
+  // A date's selection is valid only while its OWN deadline stands. This runs before
+  // a `remove` parameter is sent and on tab resume, so a selection whose supporting
+  // evidence expired while another date was open (or while the tab was hidden) is
+  // cleared instead of being sent.
+  function pruneExpiredSelection(draft) {
+    if (!draft || !draft.removals.length) return;
+    if (!Number.isFinite(draft.removalDeadline) || monotonicNow() >= draft.removalDeadline) draft.removals = [];
+  }
+  function revalidateSelections() {
+    for (const draft of previewDrafts.values()) pruneExpiredSelection(draft);
+  }
+
+  // Age the OPEN preview with no user interaction: once the deadline passes, the
+  // removal selection is hidden, this date's selection is cleared and a proposed
+  // removal is no longer presented. Idempotent, so the render tick can call it.
+  function previewTick() {
+    if (!previewData) return;
+    if (!previewEvidenceExpired()) { previewExpiredRendered = false; return; }
+    clearRemovalSelection();
+    if (previewExpiredRendered) return;
+    previewExpiredRendered = true;
+    renderPreview();
+  }
+
+  // Recheck on tab resume: revalidate EVERY date's selection against its own
+  // deadline (hidden time counts on the monotonic clock), then re-age the open
+  // preview and ask the Worker again when its evidence can no longer be trusted.
+  function previewRecheck() {
+    revalidateSelections();
+    if (!previewData) return;
+    previewTick();
+    if (!previewSelectable()) loadPreview();
+  }
 
   const pad2 = (n) => String(n).padStart(2, '0');
   const previewClock = (seconds) => {
@@ -439,6 +543,20 @@
   // Normalized identity token, used only to evaluate the owner-approved
   // correspondence; it never creates a pairing on its own.
   const previewIdentity = (value) => String(value ?? '').trim().toLowerCase().replace(/[^a-z0-9]+/g, '');
+  // The Algo event identifier (`evid`): a bounded, non-empty scalar token compared
+  // EXACTLY (no case folding, no punctuation stripping), mirroring the Worker's
+  // previewEventId(). A label or period name is never an identity.
+  const PREVIEW_EVID_MAX = 40;
+  const previewEventId = (value) => {
+    if (typeof value === 'number') {
+      if (!Number.isFinite(value)) return null;
+      const token = String(value).trim();
+      return token || null;
+    }
+    if (typeof value !== 'string') return null;
+    const token = value.trim();
+    return token && token.length <= PREVIEW_EVID_MAX ? token : null;
+  };
   function previewDefaultDate() {
     if (lastData) return deviceToday(lastData, elapsedSeconds());
     const parts = new Intl.DateTimeFormat('en-US', { timeZone: 'America/New_York', year: 'numeric', month: '2-digit', day: '2-digit' }).formatToParts(new Date());
@@ -461,6 +579,8 @@
     if (date === previewDate) return;
     previewDate = date;
     previewData = null;
+    previewDeadline = null;
+    previewExpiredRendered = false;
     previewError = null;
     previewLoading = true;
     syncChoiceButtons();
@@ -474,17 +594,35 @@
       previewDate = previewDefaultDate();
       if (input) input.value = previewDate;
     }
+    const requestDate = previewDate;
     const token = (previewRequestSeq += 1);
+    const issuedAt = monotonicNow();
     previewLoading = true;
     previewError = null;
     renderPreview();
-    const query = new URLSearchParams({ date: previewDate });
-    for (const key of currentRemovals()) query.append('remove', key);
+    // A selection whose supporting evidence expired while another date was open is
+    // cleared here, BEFORE the `remove` parameter is built: it is never sent.
+    const draft = draftFor(requestDate);
+    pruneExpiredSelection(draft);
+    const query = new URLSearchParams({ date: requestDate });
+    for (const key of draft.removals) query.append('remove', key);
     try {
       const data = await api(`/admin/eaglepage/schedule_preview?${query.toString()}`);
       if (token !== previewRequestSeq) return;   // superseded by a newer request
+      const lifetime = previewLifetimeMs(data);
+      const deadline = lifetime === null ? null : issuedAt + lifetime;
       previewData = data;
+      previewDeadline = deadline;
       previewError = null;
+      // Keep the deadline with this date's draft, so the selection can be
+      // revalidated later even after another date has been open. A response that
+      // arrives already past its deadline (a late response) never revives a
+      // selection: the selection is cleared, not pruned back in.
+      draft.removalDeadline = deadline;
+      const state = evidenceState(data, deadline);
+      if (state !== 'fresh') clearRemovalSelection(requestDate);
+      else pruneRemovalSelection(data, requestDate, deadline);
+      previewExpiredRendered = state === 'expired' || state === 'stale';
     } catch (error) {
       if (token !== previewRequestSeq) return;   // a superseded error is ignored
       previewError = (error && error.message) ? error.message : String(error);
@@ -504,9 +642,11 @@
   function renderPreviewSources() {
     const el = $('epPreviewSources');
     if (!el) return;
-    // While a new date loads, the prior date's preview is hidden — never shown
-    // under the new date's heading.
-    if (previewLoading) { el.innerHTML = `<p class="epNote">Loading preview for ${h(previewDate || 'the selected date')}…</p>`; return; }
+    // While a NEW date loads, the prior date's preview is hidden — never shown
+    // under the new date's heading. A same-date reload (for example a removal
+    // checkbox change) keeps the current preview on screen so a checked selection
+    // stays visible until the fresh answer arrives.
+    if (previewLoading && !previewData) { el.innerHTML = `<p class="epNote">Loading preview for ${h(previewDate || 'the selected date')}…</p>`; return; }
     if (previewError) { el.innerHTML = `<p class="epNote">${tag('Preview unavailable', 'warn')} ${h(previewError)}</p>`; return; }
     if (!previewData) { el.innerHTML = '<p class="epNote">Load a preview to compare the Algo against a proposed source for a date.</p>'; return; }
     const s = previewData.sources || {};
@@ -523,7 +663,9 @@
     </div>`;
     let rows = '';
     if (o.state === 'available' && Array.isArray(o.items)) {
-      const items = o.items.map((item) => `<li><span class="epBellTime">${h(item.time)}</span> <span class="epBellName">${h(item.name)}</span> <span class="epBellName">· sound unknown</span></li>`).join('');
+      // Each observed row shows its only identity: the Algo event ID (evid), or
+      // that it carries none — a label or a time is never an ID.
+      const items = o.items.map((item) => `<li><span class="epBellTime">${h(item.time)}</span> <span class="epBellName">${h(item.name)}</span> <span class="epBellName">· sound unknown · ${item.evid ? `event ID ${h(item.evid)}` : 'no event ID'}</span></li>`).join('');
       rows = `<p class="epNote">Algo evidence for ${h(previewData.date)}${o.stale ? ' — last observed (stale)' : ''}.</p><ul class="epList epBellsList">${items}</ul>`;
     } else if (o.state === 'empty') {
       rows = o.stale
@@ -532,10 +674,25 @@
     } else {
       rows = `<p class="epNote">No Algo evidence is available for ${h(previewData.date)}. Missing data never implies “No bells”.</p>`;
     }
-    const candidates = Array.isArray(previewData.removal_candidates) ? previewData.removal_candidates : [];
-    const removalUi = candidates.length ? `<p class="epNote">${tag('Verified removal candidate', 'warn')} Select a row to include it in this date-only preview (nothing is removed on the device). A proposed removal is only offered while the evidence is fresh.</p>
+    // Removal selection is offered only while the evidence is fresh, COMPLETE, has a
+    // stated deadline that has not passed here, and each row has a unique Algo event
+    // ID. A selected row stays listed and checked so the selection can be undone;
+    // stale, expired, incomplete, undated or ambiguous evidence withholds it.
+    const state = previewState();
+    const usableObservation = o.state === 'available' || o.state === 'empty';
+    const candidates = selectableRemovals(previewData, previewDeadline);
+    const expiredUi = (state === 'expired' || state === 'stale') && usableObservation
+      ? `<p class="epNote">${tag('Evidence expired', 'warn')} The Algo observation for ${h(previewData.date)} has aged past its freshness deadline here, so the removal selection is hidden and this date's selection was cleared. Reload the preview for current evidence.</p>`
+      : '';
+    const incompleteUi = state === 'incomplete' && usableObservation
+      ? `<p class="epNote">${tag('Evidence incomplete', 'warn')} The observation is not complete (${o.truncated === true ? `rows were dropped: ${h(o.count)} of ${h(o.total ?? 'unknown')} sent` : 'the report carried no completeness evidence'}), so no Algo event ID can be treated as unique. Rows are shown, but nothing is paired and no removal is offered.</p>`
+      : '';
+    const undatedUi = state === 'undated' && usableObservation
+      ? `<p class="epNote">${tag('Freshness not stated', 'warn')} The response stated no freshness deadline for this observation, so its freshness cannot be verified here. The removal selection is withheld; reload the preview.</p>`
+      : '';
+    const removalUi = candidates.length ? `<p class="epNote">${tag('Verified removal candidate', 'warn')} Select a row to include it in this date-only preview (nothing is removed on the device). A proposed removal is only offered while the evidence is fresh, complete and inside its deadline, and a selection is cleared when its evidence expires or changes.</p>
       <ul class="epList">${candidates.map((key) => `<li><label class="epPreviewInline"><input type="checkbox" data-removal="${h(key)}" ${currentRemovals().includes(key) ? 'checked' : ''}> ${h(key)}</label></li>`).join('')}</ul>` : '';
-    el.innerHTML = `${grid}${rows}${removalUi}`;
+    el.innerHTML = `${grid}${rows}${expiredUi}${incompleteUi}${undatedUi}${removalUi}`;
   }
 
   function renderCustomEditor() {
@@ -567,7 +724,10 @@
     if (currentChoice() === 'custom') {
       const usable = previewData.observed?.state === 'available' || previewData.observed?.state === 'empty';
       const fresh = usable && previewData.observed?.stale !== true;
-      return { rows: customComparison(usable, fresh), usable };
+      // ID-based pairing also needs COMPLETE evidence (the Worker withholds the
+      // pairing itself; the Custom rows apply the same rule in memory).
+      const complete = usable && previewData.evidence_complete === true && !previewEvidenceExpired();
+      return { rows: customComparison(usable, fresh, complete), usable };
     }
     if (currentChoice() === 'no_bells') return { rows: [], usable: false };
     const choice = previewData.choices?.[currentChoice()];
@@ -576,14 +736,17 @@
 
   // The same evidence-gated rule the Worker uses, applied to in-memory Custom
   // rows: a custom row pairs with a uniquely identified Algo event only through an
-  // owner-approved correspondence (`approved_correspondence`); a shared time or
-  // label is never enough on its own. Match/Time shift require fresh evidence.
-  function customComparison(usable, fresh) {
+  // owner-approved correspondence (`approved_correspondence`) AND an EXACT Algo
+  // event ID (`evid`) match — the Worker compares `evid` with `===`, so a label or
+  // period name in the entry's `observed` field is never an identity, and a
+  // different label on the observed row is irrelevant. Match/Time shift require
+  // fresh evidence.
+  function customComparison(usable, fresh, complete = true) {
     const observed = Array.isArray(previewData?.observed?.items) ? previewData.observed.items : [];
     const approved = (Array.isArray(previewData?.approved_correspondence) ? previewData.approved_correspondence : [])
-      .map((entry) => ({ proposed: previewIdentity(entry?.proposed), observed: previewIdentity(entry?.observed) }))
+      .map((entry) => ({ proposed: previewIdentity(entry?.proposed), observed: previewEventId(entry?.observed) }))
       .filter((entry) => entry.proposed && entry.observed);
-    const observedNames = observed.map((item) => previewIdentity(item.name));
+    const observedIds = observed.map((item) => previewEventId(item?.evid));
     const rows = currentCustomRows().map((row) => {
       const seconds = previewSeconds(row.time);
       const lead = previewApplyLead(seconds);
@@ -591,11 +754,18 @@
         key: row.key, label: row.label || '(custom)', audible_time: seconds === null ? null : previewClock(seconds),
         audible_seconds: seconds, proposed_trigger: lead.time, trigger_day_offset: lead.dayOffset,
         sound: row.sound || null, sound_known: !!row.sound, observed_trigger: null, observed_name: null,
-        delta_seconds: null, change: usable ? 'unverified_candidate' : 'not_observed', candidate: true,
+        observed_evid: null, delta_seconds: null,
+        change: usable ? 'unverified_candidate' : 'not_observed', candidate: true,
         stale: usable && !fresh,
       };
     });
     if (!usable) return rows;
+    // Incomplete evidence can never prove an ID unique: the rows stay visible as
+    // unverified candidates and nothing is paired (mirrors the Worker).
+    if (!complete) {
+      rows.forEach((row) => { row.change = row.audible_seconds === null ? 'missing_time' : 'unverified_candidate'; });
+      return rows;
+    }
     const pairing = new Map();
     const ambiguous = new Set();
     const claims = new Map();
@@ -608,7 +778,9 @@
       let multiple = entries.length > 1;
       for (const entry of entries) {
         const hits = [];
-        observedNames.forEach((name, oi) => { if (name && name === entry.observed) hits.push(oi); });
+        // Exact `evid` comparison: a duplicated ID cannot identify one event, and a
+        // matching name never establishes a pairing on its own.
+        observedIds.forEach((id, oi) => { if (id && id === entry.observed) hits.push(oi); });
         if (hits.length > 1) multiple = true;
         hits.forEach((oi) => matches.add(oi));
       }
@@ -631,6 +803,7 @@
       const item = observed[oi];
       row.observed_trigger = item.time;
       row.observed_name = item.name || null;
+      row.observed_evid = observedIds[oi] || null;
       if (!fresh) { row.change = 'last_observed'; row.stale = true; return; }
       // Observed trigger minus proposed trigger; the proposed trigger is the
       // audible time with the seven-second lead subtracted once (midnight-safe).
@@ -641,14 +814,32 @@
     return rows;
   }
 
+  // Once the open preview ages past its deadline here, a *current* classification
+  // can no longer be presented: a proposed removal is not shown and a match / time
+  // shift is shown as last observed — the same rule the Worker applies to a stale
+  // observation.
+  const PREVIEW_EXPIRED_LABELS = {
+    proposed_removal: 'Expired — reload', removal_candidate: 'Expired — reload',
+    match: 'Last observed (expired)', time_shift: 'Last observed (expired)',
+  };
   function previewRowTag(row) {
+    if (previewEvidenceExpired()) {
+      const expiredLabel = PREVIEW_EXPIRED_LABELS[row.change];
+      if (expiredLabel) return tag(expiredLabel, 'warn');
+    }
+    // A proposed removal is only displayed while the LOCAL draft still holds that
+    // selection and the evidence is usable: a late response whose answer was
+    // computed for a selection this page has already cleared cannot display it.
+    if (row.change === 'proposed_removal' && !(previewSelectable() && currentRemovals().includes(row.key))) {
+      return tag(PREVIEW_CHANGE_LABELS.removal_candidate, PREVIEW_CHANGE_CLASS.removal_candidate);
+    }
     return tag(PREVIEW_CHANGE_LABELS[row.change] || row.change || '—', PREVIEW_CHANGE_CLASS[row.change] || '');
   }
 
   function renderPreviewTable() {
     const el = $('epPreviewResult');
     if (!el) return;
-    if (previewLoading) { el.innerHTML = ''; return; }
+    if (previewLoading && !previewData) { el.innerHTML = ''; return; }
     if (previewError) { el.innerHTML = `<p class="epNote">${h(previewError)}</p>`; return; }
     if (!previewData) { el.innerHTML = ''; return; }
     if (currentChoice() === 'no_bells') {
@@ -667,14 +858,17 @@
       const midnight = row.trigger_day_offset === -1 ? ' <span class="epNote">(prev. day)</span>' : '';
       return `<tr><td>${audible}${label !== '—' ? `<div class="epNote">${label}</div>` : ''}</td><td>${proposed}${midnight}</td><td>${observed}</td><td>${sound}</td><td>${delta}</td><td>${previewRowTag(row)}</td></tr>`;
     }).join('');
-    el.innerHTML = `<table class="epPreviewTable"><thead><tr><th>Audible (ET)</th><th>Proposed trigger</th><th>Observed trigger</th><th>Sound</th><th>Δ (s)</th><th>Change</th></tr></thead><tbody>${body}</tbody></table>`;
+    const expiredNote = previewEvidenceExpired()
+      ? `<p class="epNote">${tag('Evidence expired', 'warn')} These rows are no longer current: the observation aged past its deadline while this preview stayed open. Reload to compare against current evidence.</p>`
+      : '';
+    el.innerHTML = `${expiredNote}<table class="epPreviewTable"><thead><tr><th>Audible (ET)</th><th>Proposed trigger</th><th>Observed trigger</th><th>Sound</th><th>Δ (s)</th><th>Change</th></tr></thead><tbody>${body}</tbody></table>`;
   }
 
 
   function renderPreviewFlags() {
     const el = $('epPreviewFlags');
     if (!el) return;
-    if (previewLoading) { el.innerHTML = ''; return; }
+    if (previewLoading && !previewData) { el.innerHTML = ''; return; }
     if (!previewData) { el.innerHTML = ''; return; }
     const flags = Array.isArray(previewData.flags) ? previewData.flags : [];
     const notes = Array.isArray(previewData.notes) ? previewData.notes : [];
@@ -704,7 +898,10 @@
       const key = event.target?.dataset?.removal;
       if (typeof key !== 'string') return;
       const draft = draftFor(previewDate);
-      draft.removals = event.target.checked
+      // A key may only be selected while the fresh evidence offers it; unchecking
+      // is always allowed so a fresh selection can be undone.
+      const selectable = selectableRemovals().includes(key);
+      draft.removals = (event.target.checked && selectable)
         ? Array.from(new Set([...draft.removals, key]))
         : draft.removals.filter((value) => value !== key);
       loadPreview();

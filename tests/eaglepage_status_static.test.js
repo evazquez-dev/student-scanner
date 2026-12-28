@@ -114,7 +114,7 @@ test('the preview is evidence-gated and scoped to the selected date', () => {
   assert.match(js, /last_observed: 'Last observed'/);
   assert.doesNotMatch(js, /missing_on_device/);
   // The Custom comparison applies the same owner-approved rule, never a shared time.
-  assert.match(js, /function customComparison\(usable, fresh\)/);
+  assert.match(js, /function customComparison\(usable, fresh/);
   assert.doesNotMatch(js, /observed\.find\(\(item\) => previewSeconds\(item\.time\) === row\.audible_seconds/);
   // Date-scoped drafts: a new date opens with its own draft (default choice) and
   // the prior date's preview is hidden while the new one loads.
@@ -131,14 +131,92 @@ test('the preview is evidence-gated and scoped to the selected date', () => {
   assert.match(js, /last reported an empty day/);
 });
 
-test('the dashboard and rehearsal pages pin the Phase 3A asset version', () => {
-  // Both actual pages must request the Phase 3A build of the shared preview assets;
+test('the dashboard renders the Phase 3B event-identity removal controls', () => {
+  const js = read('admin/eaglepage_status.js');
+  // The removal selection is driven by the Algo event ID and is offered only
+  // while the evidence is fresh and complete (stale, expired, incomplete or
+  // ambiguous evidence hides it).
+  assert.match(js, /const selectableRemovals = \(data = previewData, deadline = previewDeadline\) =>/);
+  assert.match(js, /data\.evidence_fresh !== true/);
+  assert.match(js, /removal_candidates/);
+  assert.match(js, /function pruneRemovalSelection\(/);
+  assert.match(js, /draft\.removals = draft\.removals\.filter\(\(key\) => eligible\.has\(key\)\)/);
+  // The observed rows display the identity that is their only identity.
+  assert.match(js, /event ID \$\{h\(item\.evid\)\}/);
+  assert.match(js, /no event ID/);
+  // A same-date reload keeps the current preview (and its checkbox) on screen.
+  assert.match(js, /if \(previewLoading && !previewData\)/);
+});
+
+test('the dashboard expires an open preview and refuses incomplete evidence', () => {
+  const js = read('admin/eaglepage_status.js');
+  // The Worker's deadline is aged with the browser's own MONOTONIC elapsed time
+  // since the request, so an open page expires without a click, a wall-clock jump
+  // cannot move the window and a late response cannot revive a selection.
+  assert.match(js, /const previewLifetimeMs = \(data\) =>/);
+  assert.match(js, /data\?\.observed\?\.expires_at/);
+  assert.match(js, /const monotonicNow = \(\) =>/);
+  assert.match(js, /performance\.now\(\)/);
+  assert.match(js, /const previewEvidenceExpired = \(\) =>/);
+  assert.match(js, /monotonicNow\(\) >= deadline/);
+  assert.match(js, /function clearRemovalSelection\(/);
+  assert.match(js, /function previewTick\(\)/);
+  assert.match(js, /setInterval\(previewTick, TICK_MS\)/);
+  assert.match(js, /addEventListener\('visibilitychange'/);
+  assert.match(js, /function previewRecheck\(\)/);
+  // An expired preview no longer presents a proposed removal.
+  assert.match(js, /PREVIEW_EXPIRED_LABELS/);
+  assert.match(js, /proposed_removal: 'Expired — reload'/);
+  assert.match(js, /Evidence expired/);
+  // Missing completeness OR a missing deadline withholds the selection.
+  assert.match(js, /data\.evidence_complete !== true\) return 'incomplete'/);
+  assert.match(js, /!Number\.isFinite\(deadline\)\) return 'undated'/);
+  assert.match(js, /Evidence incomplete/);
+  assert.match(js, /Freshness not stated/);
+  assert.match(js, /previewData\.evidence_complete === true/);
+});
+
+test('the removal draft keeps its own deadline and is revalidated', () => {
+  const js = read('admin/eaglepage_status.js');
+  // Every date's draft carries the deadline its selection rests on; a selection
+  // whose evidence expired while another date was open is cleared BEFORE a
+  // `remove` parameter is built, and a resume revalidates every draft.
+  assert.match(js, /draft = \{ choice: PREVIEW_DEFAULT_CHOICE, customRows: \[\], removals: \[\], removalDeadline: null \}/);
+  assert.match(js, /function pruneExpiredSelection\(draft\)/);
+  assert.match(js, /monotonicNow\(\) >= draft\.removalDeadline\) draft\.removals = \[\]/);
+  assert.match(js, /function revalidateSelections\(\)/);
+  assert.match(js, /for \(const draft of previewDrafts\.values\(\)\) pruneExpiredSelection\(draft\)/);
+  assert.match(js, /revalidateSelections\(\);\n    if \(!previewData\) return;/);
+  // The prune runs before the query is built, and the deadline is stored per date.
+  assert.match(js, /const draft = draftFor\(requestDate\);\n    pruneExpiredSelection\(draft\);\n    const query = new URLSearchParams/);
+  assert.match(js, /draft\.removalDeadline = deadline;/);
+  // A response can never display a removal the local draft has already cleared.
+  assert.match(js, /row\.change === 'proposed_removal' && !\(previewSelectable\(\) && currentRemovals\(\)\.includes\(row\.key\)\)/);
+});
+
+test('the Custom comparison pairs by exact Algo event ID, like the Worker', () => {
+  const js = read('admin/eaglepage_status.js');
+  // The entry's `observed` is the evid, compared exactly — never a row name.
+  assert.match(js, /const PREVIEW_EVID_MAX = 40;/);
+  assert.match(js, /const previewEventId = \(value\) =>/);
+  assert.match(js, /\.map\(\(entry\) => \(\{ proposed: previewIdentity\(entry\?\.proposed\), observed: previewEventId\(entry\?\.observed\) \}\)\)/);
+  assert.match(js, /const observedIds = observed\.map\(\(item\) => previewEventId\(item\?\.evid\)\)/);
+  assert.match(js, /observedIds\.forEach\(\(id, oi\) => \{ if \(id && id === entry\.observed\) hits\.push\(oi\); \}\)/);
+  assert.match(js, /row\.observed_evid = observedIds\[oi\] \|\| null;/);
+  // The old name-based matching must be gone.
+  assert.doesNotMatch(js, /observedNames/);
+  assert.doesNotMatch(js, /previewIdentity\(item\.name\)/);
+});
+
+test('the dashboard and rehearsal pages pin the Phase 3B asset version', () => {
+  // Both actual pages must request the Phase 3B build of the shared preview assets;
   // a stale cache key would serve the pre-remediation JavaScript and CSS.
   const pages = ['admin/eaglepage_status.html', 'eaglepage_local/index.html'];
   for (const page of pages) {
     const html = read(page);
-    assert.match(html, /eaglepage_status\.js\?v=20261228-phase3a/, `${page} must pin the Phase 3A JavaScript`);
-    assert.match(html, /eaglepage_status\.css\?v=20261228-phase3a/, `${page} must pin the Phase 3A stylesheet`);
+    assert.match(html, /eaglepage_status\.js\?v=20261228-phase3b/, `${page} must pin the Phase 3B JavaScript`);
+    assert.match(html, /eaglepage_status\.css\?v=20261228-phase3b/, `${page} must pin the Phase 3B stylesheet`);
+    assert.doesNotMatch(html, /20261228-phase3a/, `${page} must not pin the stale Phase 3A JavaScript`);
     assert.doesNotMatch(html, /20261228-phase2a/, `${page} must not pin the stale Phase 2A cache key`);
   }
 });
