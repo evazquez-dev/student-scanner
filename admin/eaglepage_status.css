@@ -5,7 +5,13 @@
 .epStatValue { display: block; margin-top: 4px; font-size: 18px; font-weight: 650; line-height: 1.25; }
 .epStatMeta { display: block; margin-top: 4px; font-size: 13px; opacity: .72; }
 .epEvent { margin-top: 8px; font-size: 20px; font-weight: 650; }
+.epEventFields { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 10px; margin: 10px 0 0; }
+.epEventFields dt { font-size: 12px; letter-spacing: .04em; text-transform: uppercase; opacity: .7; }
+.epEventFields dd { margin: 2px 0 0; font-size: 16px; font-weight: 600; }
+.epBellsList { columns: 2; }
+.epBellTime { display: inline-block; min-width: 72px; font-variant-numeric: tabular-nums; font-weight: 650; }
+.epBellName { opacity: .92; }
 .epList { margin: 10px 0 0; padding-left: 18px; columns: 2; column-gap: 24px; }
 .epList li { break-inside: avoid; padding: 2px 0; }
 .epNote { margin-top: 10px; font-size: 13px; opacity: .78; }
-@media (max-width: 640px) { .epList { columns: 1; } }
+@media (max-width: 640px) { .epList { columns: 1; } .epBellsList { columns: 1; } }

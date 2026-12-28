@@ -47,7 +47,32 @@ test('the local rehearsal page loads no Google sign-in and targets a local API',
   const html = read('eaglepage_local/index.html');
   assert.match(html, /data-local-rehearsal="1"/);
   assert.match(html, /http:\/\/localhost:8787\//);
+  assert.match(html, /id="epBells"/);
   assert.doesNotMatch(html, /accounts\.google\.com/);
   assert.doesNotMatch(html, /shared_auth\.js/);
   assert.doesNotMatch(html, /getSid/);
 });
+
+test("the dashboard renders the device-local \"Today's bells\" section", () => {
+  const html = read('admin/eaglepage_status.html');
+  assert.match(html, /id="epBells"/);
+  assert.match(html, /Today's bells/);
+  const js = read('admin/eaglepage_status.js');
+  assert.match(js, /function renderBells\(/);
+  assert.match(js, /renderBells\(lastData, elapsed\)/);
+  assert.match(js, /renderBells\(lastData, elapsed, true\)/);
+  // Rollover (pending) and a verified empty day are distinct states.
+  assert.match(js, /state === 'pending'/);
+  assert.match(js, /state === 'empty'/);
+  // The verified next-event shape (Name|Action|Device date and time|Sound) plus a fallback.
+  assert.match(js, /function formatNextEvent\(/);
+  assert.match(js, /split\('\|'\)/);
+  assert.match(js, /epEventFields/);
+  assert.match(read('admin/eaglepage_status.css'), /\.epBellsList/);
+  // The refresh tick computes the device-local (ET) date itself and hides prior-day
+  // rows even when the rollover re-read fails (never the browser's own timezone).
+  assert.match(js, /function deviceToday\(/);
+  assert.match(js, /timeZone: 'America\/New_York'/);
+  assert.match(js, /bells\.date && bells\.date !== today/);
+});
+

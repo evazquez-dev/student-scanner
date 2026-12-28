@@ -155,6 +155,20 @@
   }
 
 
+  // The verified Algo "Next Scheduled Event" string is pipe-delimited:
+  // Name|Action|Device date and time|Sound. Render the four fields; fall back to
+  // the raw text (escaped) when the shape does not match.
+  function formatNextEvent(value) {
+    const text = String(value ?? '');
+    const parts = text.split('|').map((part) => part.trim());
+    if (parts.length === 4 && parts.every((part) => part.length)) {
+      const labels = ['Name', 'Action', 'Device date and time', 'Sound'];
+      const rows = parts.map((part, index) => `<div><dt>${h(labels[index])}</dt><dd>${h(part)}</dd></div>`).join('');
+      return `<dl class="epEventFields">${rows}</dl>`;
+    }
+    return `<div class="epEvent">${h(text)}</div>`;
+  }
+
   function renderEvent(data, elapsed, lastKnown = false) {
     const el = $('epEvent');
     const prefix = lastKnown ? LAST_KNOWN_TAG + ' ' : '';
@@ -162,14 +176,70 @@
     const status = liveCategory(data, 'status', elapsed);
     if (!event.available || status.state === 'stale') {
       if (status.state === 'stale' && event.available) {
-        el.innerHTML = `${prefix}${tag('Stale', 'warn')}<div class="epEvent">${h(event.value)}</div><p class="epNote">Read from the Algo at ${nice(event.observed_at)} — the source observation has expired (${ago(status.age_seconds)}).</p>`;
+        el.innerHTML = `${prefix}${tag('Stale', 'warn')}${formatNextEvent(event.value)}<p class="epNote">Read from the Algo at ${nice(event.observed_at)} — the source observation has expired (${ago(status.age_seconds)}).</p>`;
         return;
       }
       const reason = status.state === 'not_polled' ? 'there is no recent status observation' : `the status category is ${status.state}`;
       el.innerHTML = `${prefix}${tag('Unavailable', 'warn')}<div class="epEvent">—</div><p class="epNote">Unavailable because ${h(reason)}.</p>`;
       return;
     }
-    el.innerHTML = `${prefix}${positiveTag('Current', 'good', lastKnown)}<div class="epEvent">${h(event.value)}</div><p class="epNote">Read from the Algo at ${nice(event.observed_at)}.</p>`;
+    el.innerHTML = `${prefix}${positiveTag('Current', 'good', lastKnown)}${formatNextEvent(event.value)}<p class="epNote">Read from the Algo at ${nice(event.observed_at)}.</p>`;
+  }
+
+  // The current device-local (America/New_York) date, computed from the last
+  // server time plus the locally-elapsed time. It never uses the browser's own
+  // timezone, so a browser in a different zone still rolls over at device
+  // midnight — and prior-day rows are hidden on the render tick even if the
+  // rollover re-read failed.
+  function deviceToday(data, elapsed) {
+    const base = Date.parse(data && data.server_time);
+    const at = Number.isFinite(base) ? base + elapsed * 1000 : Date.now();
+    const parts = new Intl.DateTimeFormat('en-US', {
+      timeZone: 'America/New_York', year: 'numeric', month: '2-digit', day: '2-digit',
+    }).formatToParts(new Date(at));
+    const pick = (type) => (parts.find((part) => part.type === type) || {}).value || '';
+    return `${pick('year')}-${pick('month')}-${pick('day')}`;
+  }
+
+  // "Today's bells" — the device-local resolved rows. A cached day that is not the
+  // current device-local day is `pending` (yesterday's rows are never shown under
+  // today), an explicitly empty day is `empty`, and a stale observation is labelled.
+  function renderBells(data, elapsed, lastKnown = false) {
+    const el = $('epBells');
+    const prefix = lastKnown ? LAST_KNOWN_TAG + ' ' : '';
+    const bells = data.bells || {};
+    const today = deviceToday(data, elapsed);
+    // A prior-day snapshot is hidden on this render tick even while a failed
+    // refresh keeps the last known snapshot on screen (rollover never waits for a
+    // successful re-read).
+    if (bells.date && bells.date !== today) {
+      el.innerHTML = `${prefix}${tag('Pending', 'warn')}<p class="epNote">Waiting for today's schedule (${h(today)}). Yesterday's bells are not shown under today's bells.</p>`;
+      return;
+    }
+    const state = bells.state || 'not_polled';
+    const staleTag = bells.stale === true && (state === 'available' || state === 'empty')
+      ? tag('Stale', 'warn') : '';
+    if (state === 'available') {
+      const items = Array.isArray(bells.items) ? bells.items : [];
+      const skipped = Number.isFinite(bells.skipped) ? bells.skipped : 0;
+      const meta = `${h(bells.count)} scheduled${skipped ? ` · ${h(skipped)} skipped` : ''}`;
+      const rows = items.map((item) => `<li><span class="epBellTime">${h(item.time)}</span> <span class="epBellName">${h(item.name)}</span></li>`).join('');
+      el.innerHTML = `${prefix}${positiveTag('Today', 'good', lastKnown)}${staleTag}${stat('Bells today', h(bells.count), meta)}<ul class="epList epBellsList">${rows}</ul><p class="epNote">Read from the Algo at ${nice(bells.observed_at)}.</p>`;
+      return;
+    }
+    if (state === 'empty') {
+      el.innerHTML = `${prefix}${staleTag}${tag('Empty day', '')}<p class="epNote">The device reported no bells for ${h(bells.today)}. This is a verified empty day, not a read failure.</p>`;
+      return;
+    }
+    if (state === 'pending') {
+      el.innerHTML = `${prefix}${tag('Pending', 'warn')}<p class="epNote">Waiting for today's schedule (${h(today)}). Yesterday's bells are not shown under today's bells.</p>`;
+      return;
+    }
+    if (state === 'not_polled') {
+      el.innerHTML = `${prefix}${tag('Not polled', 'warn')}<p class="epNote">The connector has not read today's schedule yet.</p>`;
+      return;
+    }
+    el.innerHTML = `${prefix}${tag('Unavailable', 'warn')}<p class="epNote">Today's schedule could not be read from the device.</p>`;
   }
 
   function renderSounds(data, elapsed, lastKnown = false) {
@@ -222,6 +292,7 @@
     const elapsed = elapsedSeconds();
     renderConnector(lastData, elapsed);
     renderEvent(lastData, elapsed);
+    renderBells(lastData, elapsed);
     renderSounds(lastData, elapsed);
     renderMessage(lastData, elapsed);
   }
@@ -231,12 +302,14 @@
     if (!lastData) {
       $('epConnector').innerHTML = '<h2>Connector and device health</h2><p class="epNote">Unavailable.</p>';
       $('epEvent').innerHTML = '<p class="epNote">—</p>';
+      $('epBells').innerHTML = '<p class="epNote">—</p>';
       $('epSounds').innerHTML = '<p class="epNote">—</p>';
       return;
     }
     const elapsed = elapsedSeconds();
     renderConnector(lastData, elapsed, true);
     renderEvent(lastData, elapsed, true);
+    renderBells(lastData, elapsed, true);
     renderSounds(lastData, elapsed, true);
   }
 

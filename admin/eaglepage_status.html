@@ -37,8 +37,13 @@
       <section id="epConnector" class="ecCard" aria-label="Connector and device health"></section>
       <section class="ecCard" aria-label="Next scheduled event">
         <h2>Next scheduled event</h2>
-        <p class="ecMuted">The event text the Algo itself reports. It is shown as stale when its source observation has expired, even if the connector keeps reporting.</p>
+        <p class="ecMuted">The event text the Algo itself reports, in its verified shape (Name, Action, Device date and time, Sound). It is shown as stale when its source observation has expired, even if the connector keeps reporting.</p>
         <div id="epEvent"></div>
+      </section>
+      <section class="ecCard" aria-label="Today's bells">
+        <h2>Today's bells</h2>
+        <p class="ecMuted">The device-local resolved schedule for today, read from the Algo's resolved-events endpoint. At device midnight yesterday's rows are hidden and this shows pending until today's data arrives.</p>
+        <div id="epBells"></div>
       </section>
       <section class="ecCard" aria-label="Sound inventory">
         <h2>Sound inventory</h2>
