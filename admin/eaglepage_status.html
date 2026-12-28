@@ -1,0 +1,51 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="robots" content="noindex,nofollow">
+  <meta name="api-base" content="https://red-cake-77d5.evazquez-3e0.workers.dev/">
+  <meta name="google-client-id" content="690302076971-cmclpgcqko4lhuaetbeacu00ptl9jc4m.apps.googleusercontent.com">
+  <title>EaglePAGE · Bell System · EagleNEST</title>
+  <script src="./shared_auth.js"></script>
+  <script src="https://accounts.google.com/gsi/client" async defer></script>
+  <link rel="stylesheet" href="./nav.css">
+  <link rel="stylesheet" href="./eaglecast_status.css?v=20261223-theme-light">
+  <link rel="stylesheet" href="./eaglepage_status.css?v=20261228-phase2a">
+  <script>(()=>{try{document.documentElement.dataset.theme=localStorage.getItem('ss_theme_v1')||((matchMedia('(prefers-color-scheme: light)').matches)?'light':'dark')}catch{}})();</script>
+  <script src="./brand.js" defer></script><script src="./nav.js" defer></script>
+  <script src="./eaglepage_status.js?v=20261228-phase2a" defer></script>
+</head>
+<body data-module="super_admin">
+  <div class="ecShell">
+    <section id="epLogin" class="ecCard ecLogin">
+      <h1>EaglePAGE — Bell System</h1>
+      <p>System administrator access only. Sign in with your EagleNEST account.</p>
+      <div id="g_id_signin"></div><p id="epLoginStatus" role="status">Checking session…</p>
+    </section>
+    <main id="epApp" hidden>
+      <header class="ecHero ecCard">
+        <div>
+          <span class="ecEyebrow">EAGLENEST / SYSTEM ADMINISTRATION</span>
+          <h1>EaglePAGE — Bell System</h1>
+          <p>Read-only health for the ADS High School Algo 8301 paging system. Everything below comes from the connector's cached observations — viewing this page never triggers a device read and changes nothing on the device.</p>
+        </div>
+        <div class="ecActions">
+          <button type="button" id="epRefresh" class="ecButton ecPrimary">Refresh</button>
+        </div>
+      </header>
+      <div id="epMessage" class="ecMessage" role="status" aria-live="polite"></div>
+      <section id="epConnector" class="ecCard" aria-label="Connector and device health"></section>
+      <section class="ecCard" aria-label="Next scheduled event">
+        <h2>Next scheduled event</h2>
+        <p class="ecMuted">The event text the Algo itself reports. It is shown as stale when its source observation has expired, even if the connector keeps reporting.</p>
+        <div id="epEvent"></div>
+      </section>
+      <section class="ecCard" aria-label="Sound inventory">
+        <h2>Sound inventory</h2>
+        <p class="ecMuted">Read-only. An empty inventory (the device reported zero sounds) is shown separately from unavailable data.</p>
+        <div id="epSounds"></div>
+      </section>
+    </main>
+  </div>
+</body>
+</html>

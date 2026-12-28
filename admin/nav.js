@@ -608,6 +608,7 @@
           { key:'eaglecast_status', access_key:'super_admin', label:'EagleCast Displays', href:'./eaglecast_status.html', description:'Pair and rename the HS displays, view each display\'s check-ins and settings, and revoke a display' },
           { key:'eaglecast_display', access_key:'super_admin', label:'EagleCast Display Settings', href:'./eaglecast_display.html', description:'Per-screen caption, clock, next-bell and announcement ticker settings with a live preview (draft only)' },
           { key:'eaglecast_import', access_key:'eaglecast_bulletin_import', label:'EagleCast Bulletin Import', href:'./eaglecast_import.html', description:'Save the approved HS bulletin Google Slides URL (hs-daily feeds all three HS displays) and import/preview it for an explicit publish' }, // EAGLECAST_BULLETIN_IMPORT_DELEGATION
+          { key:'eaglepage_status', access_key:'super_admin', label:'EaglePAGE · Bell System', href:'./eaglepage_status.html', description:'Read-only Algo 8301 bell-system health: connector and device status, the next scheduled event and the sound inventory' }, // EAGLEPAGE_PHASE2A
           { key:'access_control', label: MODULES.access_control || 'Access Control', href:'./access_control.html', description:'Role policies, individual overrides, effective access and audit' }, // EAGLENEST_ACCESS_CONTROL_V1
           { key:'admin_roles', label: MODULES.admin_roles || 'Role Sources', href:'./admin_roles.html', description:'Manage upstream role and allowlist memberships' },
           { key:'schedule_readiness', access_key:'super_admin', label:'Schedule Readiness', href:'./schedule_readiness.html', description:'Preflight custom schedules and inspect projected student, teacher and room assignments' }, // EAGLENEST_SCHEDULE_READINESS_V1
@@ -649,6 +650,7 @@
       if(it.key==='uniform_loans')return !DEMO_MODE&&(can.dean_dashboard===true||can.super_admin===true||can.main_office===true||can.early_dismissal===true); // EAGLENEST_UNIFORM_LOANS_V1
       if(it.key==='schedule_readiness')return !DEMO_MODE&&access?.role==='super_admin'&&can.super_admin===true&&!access?.view_as?.active&&!access?.view_as?.read_only; // EAGLENEST_SCHEDULE_READINESS_V1
       if(it.key==='staff_fidelity_collection_health')return !DEMO_MODE&&access?.role==='super_admin'&&can.super_admin===true&&!access?.view_as?.active&&!access?.view_as?.read_only; // EAGLENEST_STAFF_FIDELITY_COLLECTION_HEALTH_V1
+      if(it.key==='eaglepage_status')return !DEMO_MODE&&access?.role==='super_admin'&&can.super_admin===true&&!access?.view_as?.active&&!access?.view_as?.read_only; // EAGLEPAGE_PHASE2A
       if(it.key==='diagnostic_reports')return !DEMO_MODE&&access?.role==='super_admin'&&can.super_admin===true&&!access?.view_as?.active&&!access?.view_as?.read_only;
       // EAGLECAST_BULLETIN_IMPORT_DELEGATION: visible to Super Admin and to a delegated admin
       // holding the effective capability; hidden in Demo and in read-only View As.

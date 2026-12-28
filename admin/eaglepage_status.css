@@ -1,0 +1,11 @@
+/* EAGLEPAGE_PHASE2A — Bell System dashboard (extends eaglecast_status.css). */
+.epGrid { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 12px; margin-top: 12px; }
+.epStat { padding: 12px 14px; border-radius: 12px; border: 1px solid var(--ecLine, rgba(120,120,140,.28)); background: var(--ecSurface2, rgba(120,120,140,.06)); }
+.epStatLabel { display: block; font-size: 12px; letter-spacing: .04em; text-transform: uppercase; opacity: .7; }
+.epStatValue { display: block; margin-top: 4px; font-size: 18px; font-weight: 650; line-height: 1.25; }
+.epStatMeta { display: block; margin-top: 4px; font-size: 13px; opacity: .72; }
+.epEvent { margin-top: 8px; font-size: 20px; font-weight: 650; }
+.epList { margin: 10px 0 0; padding-left: 18px; columns: 2; column-gap: 24px; }
+.epList li { break-inside: avoid; padding: 2px 0; }
+.epNote { margin-top: 10px; font-size: 13px; opacity: .78; }
+@media (max-width: 640px) { .epList { columns: 1; } }

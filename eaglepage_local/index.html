@@ -1,0 +1,47 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="robots" content="noindex,nofollow">
+  <!-- Local rehearsal ONLY: explicit local API target, synthetic seeded session.
+       This page is intentionally outside admin/ (like eaglecast_local/): it loads
+       no staff auth and no Google sign-in, and it is not a production page. -->
+  <meta name="api-base" content="http://localhost:8787/">
+  <title>EaglePAGE · Bell System (local rehearsal)</title>
+  <link rel="stylesheet" href="../admin/eaglecast_status.css?v=20261223-theme-light">
+  <link rel="stylesheet" href="../admin/eaglepage_status.css?v=20261228-phase2a">
+  <script>(()=>{try{document.documentElement.dataset.theme=localStorage.getItem('ss_theme_v1')||((matchMedia('(prefers-color-scheme: light)').matches)?'light':'dark')}catch{}})();</script>
+  <script src="../admin/eaglepage_status.js?v=20261228-phase2a" defer></script>
+</head>
+<body data-module="super_admin" data-local-rehearsal="1">
+  <div class="ecShell">
+    <section id="epLogin" class="ecCard ecLogin" hidden>
+      <h1>EaglePAGE — Bell System (local rehearsal)</h1>
+      <p>Local rehearsal mode. Requests go only to the configured local API target.</p>
+      <p id="epLoginStatus" role="status">Local rehearsal session.</p>
+    </section>
+    <main id="epApp" hidden>
+      <header class="ecHero ecCard">
+        <div>
+          <span class="ecEyebrow">EAGLENEST / LOCAL REHEARSAL</span>
+          <h1>EaglePAGE — Bell System</h1>
+          <p>Read-only. Synthetic reports only; viewing never triggers a device read.</p>
+        </div>
+        <div class="ecActions">
+          <button type="button" id="epRefresh" class="ecButton ecPrimary">Refresh</button>
+        </div>
+      </header>
+      <div id="epMessage" class="ecMessage" role="status" aria-live="polite"></div>
+      <section id="epConnector" class="ecCard" aria-label="Connector and device health"></section>
+      <section class="ecCard" aria-label="Next scheduled event">
+        <h2>Next scheduled event</h2>
+        <div id="epEvent"></div>
+      </section>
+      <section class="ecCard" aria-label="Sound inventory">
+        <h2>Sound inventory</h2>
+        <div id="epSounds"></div>
+      </section>
+    </main>
+  </div>
+</body>
+</html>
