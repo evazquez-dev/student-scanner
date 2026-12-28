@@ -50,6 +50,24 @@
         <p class="ecMuted">Read-only. An empty inventory (the device reported zero sounds) is shown separately from unavailable data.</p>
         <div id="epSounds"></div>
       </section>
+      <section class="ecCard" aria-label="Schedule comparison preview">
+        <h2>Schedule comparison preview</h2>
+        <p class="ecMuted">Read-only. Compares the Algo's observed resolved bells for a date against a proposed source of period boundaries. Preview choices are held in memory only — viewing or editing never writes to the device, to EagleNEST or to the Algo.</p>
+        <div class="epPreviewBar">
+          <label class="epPreviewField"><span>Date</span><input type="date" id="epPreviewDate"></label>
+          <div class="epPreviewChoices" role="group" aria-label="Proposed source">
+            <button type="button" class="ecButton epChoice" data-choice="eaglenest" aria-pressed="true">EagleNEST</button>
+            <button type="button" class="ecButton epChoice" data-choice="powerschool" aria-pressed="false">PowerSchool</button>
+            <button type="button" class="ecButton epChoice" data-choice="custom" aria-pressed="false">Custom</button>
+            <button type="button" class="ecButton epChoice" data-choice="no_bells" aria-pressed="false">No bells</button>
+          </div>
+          <button type="button" id="epPreviewLoad" class="ecButton ecPrimary">Load preview</button>
+        </div>
+        <div id="epPreviewSources" class="epPreviewSources"></div>
+        <div id="epPreviewCustom" class="epPreviewCustom" hidden></div>
+        <div id="epPreviewResult"></div>
+        <div id="epPreviewFlags" class="epPreviewFlags"></div>
+      </section>
     </main>
   </div>
 </body>

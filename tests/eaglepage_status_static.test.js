@@ -76,3 +76,58 @@ test("the dashboard renders the device-local \"Today's bells\" section", () => {
   assert.match(js, /bells\.date && bells\.date !== today/);
 });
 
+
+test('the dashboard renders the Phase 3A read-only schedule comparison preview', () => {
+  const html = read('admin/eaglepage_status.html');
+  assert.match(html, /aria-label="Schedule comparison preview"/);
+  assert.match(html, /id="epPreviewSources"/);
+  assert.match(html, /id="epPreviewCustom"/);
+  assert.match(html, /id="epPreviewResult"/);
+  assert.match(html, /id="epPreviewFlags"/);
+  assert.match(html, /data-choice="eaglenest"/);
+  assert.match(html, /data-choice="powerschool"/);
+  assert.match(html, /data-choice="custom"/);
+  assert.match(html, /data-choice="no_bells"/);
+
+  const js = read('admin/eaglepage_status.js');
+  assert.match(js, /\/admin\/eaglepage\/schedule_preview/);
+  assert.match(js, /const PREVIEW_LEAD_SECONDS = 7/);
+  assert.match(js, /const previewApplyLead = \(seconds\) =>/);
+  assert.match(js, /function customComparison\(/);
+  assert.match(js, /function startPreview\(/);
+  assert.match(js, /removal_candidates/);
+  assert.match(js, /startPreview\(\);/);
+  // Every preview choice (including the custom rows) is in memory only.
+  assert.doesNotMatch(js, /localStorage\.setItem\(/);
+  assert.match(read('admin/eaglepage_status.css'), /\.epPreviewTable/);
+
+  const rehearsal = read('eaglepage_local/index.html');
+  assert.match(rehearsal, /aria-label="Schedule comparison preview"/);
+});
+
+test('the preview is evidence-gated and scoped to the selected date', () => {
+  const js = read('admin/eaglepage_status.js');
+  // Evidence-gated correspondence: a Match or a Time shift needs an approved pair.
+  assert.match(js, /approved_correspondence/);
+  assert.match(js, /unverified_candidate: 'Unverified candidate'/);
+  assert.match(js, /unmatched_observed: 'Unmatched Algo event'/);
+  assert.match(js, /last_observed: 'Last observed'/);
+  assert.doesNotMatch(js, /missing_on_device/);
+  // The Custom comparison applies the same owner-approved rule, never a shared time.
+  assert.match(js, /function customComparison\(usable, fresh\)/);
+  assert.doesNotMatch(js, /observed\.find\(\(item\) => previewSeconds\(item\.time\) === row\.audible_seconds/);
+  // Date-scoped drafts: a new date opens with its own draft (default choice) and
+  // the prior date's preview is hidden while the new one loads.
+  assert.match(js, /const previewDrafts = new Map\(\)/);
+  assert.match(js, /const draftFor = \(date\) =>/);
+  assert.match(js, /const currentChoice = \(\) => draftFor\(previewDate\)\.choice/);
+  assert.match(js, /function selectPreviewDate\(/);
+  assert.match(js, /function syncChoiceButtons\(/);
+  assert.match(js, /Loading preview for/);
+  // Superseded responses and errors are ignored.
+  assert.match(js, /const token = \(previewRequestSeq \+= 1\)/);
+  assert.match(js, /if \(token !== previewRequestSeq\) return;/);
+  // Stale empty results are presented as last observed, not current.
+  assert.match(js, /last reported an empty day/);
+});
+

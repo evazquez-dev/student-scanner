@@ -339,7 +339,7 @@
   async function authenticate() {
     if (LOCAL) {
       $('epLogin').hidden = true; $('epApp').hidden = false;
-      try { await load({ initial: true }); startLiveUpdates(); } catch (error) { msg('Local rehearsal: ' + error.message, 'error'); }
+      try { await load({ initial: true }); startLiveUpdates(); startPreview(); } catch (error) { msg('Local rehearsal: ' + error.message, 'error'); }
       return;
     }
     try {
@@ -351,6 +351,7 @@
       $('epLogin').hidden = true; $('epApp').hidden = false;
       await load({ initial: true });
       startLiveUpdates();
+      startPreview();
     } catch (error) {
       $('epLoginStatus').textContent = error.message || String(error);
       if (error.message === 'System administrator access is required.') return;
@@ -371,6 +372,369 @@
     }
   }
 
+  // --- Phase 3A: read-only schedule comparison & publish preview ------------
+  // Every preview choice is held in memory; nothing is persisted and nothing is
+  // written to the device, to EagleNEST or to the Algo. A proposed boundary is
+  // labelled a Match or a Time shift only when an owner-approved correspondence
+  // pairs it with a uniquely identified Algo event; otherwise it is an unverified
+  // candidate and the observed event stays visible separately. Match/Time shift
+  // and any proposed removal require fresh evidence — a stale observation is shown
+  // as last observed. The seven-second lead is subtracted once (proposed trigger
+  // only); the delta is the observed trigger minus the proposed trigger. Ordering
+  // is by full second, never the shared minute sorter.
+  const PREVIEW_LEAD_SECONDS = 7;
+  const PREVIEW_CHANGE_LABELS = {
+    match: 'Match', time_shift: 'Time shift', ambiguous_match: 'Ambiguous',
+    unverified_candidate: 'Unverified candidate', unmatched_observed: 'Unmatched Algo event',
+    operator_managed: 'Operator-managed', last_observed: 'Last observed',
+    not_observed: 'Not observed', missing_time: 'Missing time',
+    removal_candidate: 'Removal candidate (verify)', proposed_removal: 'Proposed removal (this date)',
+  };
+  const PREVIEW_CHANGE_CLASS = {
+    match: 'good', time_shift: 'warn', ambiguous_match: 'warn',
+    unverified_candidate: 'warn', unmatched_observed: '', operator_managed: '',
+    last_observed: 'warn', not_observed: 'warn', missing_time: 'bad',
+    removal_candidate: 'warn', proposed_removal: 'bad',
+  };
+  const PREVIEW_DEFAULT_CHOICE = 'eaglenest';
+  let previewData = null;
+  let previewDate = '';
+  let previewError = null;
+  let previewLoading = false;
+  let previewRequestSeq = 0;
+  let previewStarted = false;
+  // The source choice, the Custom draft and the removal selections are scoped to
+  // the selected date. A date opens with its own draft (the default choice the
+  // first time it is seen); a new date never inherits the prior date's state.
+  const previewDrafts = new Map();   // date -> { choice, customRows, removals }
+  const draftFor = (date) => {
+    let draft = previewDrafts.get(date);
+    if (!draft) {
+      draft = { choice: PREVIEW_DEFAULT_CHOICE, customRows: [], removals: [] };
+      previewDrafts.set(date, draft);
+    }
+    return draft;
+  };
+  const currentChoice = () => draftFor(previewDate).choice;
+  const currentCustomRows = () => draftFor(previewDate).customRows;
+  const currentRemovals = () => draftFor(previewDate).removals;
+
+  const pad2 = (n) => String(n).padStart(2, '0');
+  const previewClock = (seconds) => {
+    const ofDay = ((Math.trunc(seconds) % 86400) + 86400) % 86400;
+    return `${pad2(Math.floor(ofDay / 3600))}:${pad2(Math.floor((ofDay % 3600) / 60))}:${pad2(ofDay % 60)}`;
+  };
+  const previewSeconds = (value) => {
+    const m = /^(\d{1,2}):(\d{2})(?::(\d{2}))?$/.exec(String(value ?? '').trim());
+    if (!m) return null;
+    const hours = Number(m[1]); const minutes = Number(m[2]); const secs = m[3] === undefined ? 0 : Number(m[3]);
+    if (hours > 23 || minutes > 59 || secs > 59) return null;
+    return hours * 3600 + minutes * 60 + secs;
+  };
+  const previewApplyLead = (seconds) => {
+    if (seconds === null) return { time: null, dayOffset: 0 };
+    const prior = seconds - PREVIEW_LEAD_SECONDS;
+    return { time: previewClock(prior), dayOffset: prior < 0 ? -1 : 0 };
+  };
+  // Normalized identity token, used only to evaluate the owner-approved
+  // correspondence; it never creates a pairing on its own.
+  const previewIdentity = (value) => String(value ?? '').trim().toLowerCase().replace(/[^a-z0-9]+/g, '');
+  function previewDefaultDate() {
+    if (lastData) return deviceToday(lastData, elapsedSeconds());
+    const parts = new Intl.DateTimeFormat('en-US', { timeZone: 'America/New_York', year: 'numeric', month: '2-digit', day: '2-digit' }).formatToParts(new Date());
+    const pick = (type) => (parts.find((part) => part.type === type) || {}).value || '';
+    return `${pick('year')}-${pick('month')}-${pick('day')}`;
+  }
+
+  // Reflect the selected date's own choice on the source buttons.
+  function syncChoiceButtons() {
+    const choice = currentChoice();
+    document.querySelectorAll('.epChoice').forEach((button) => {
+      button.setAttribute('aria-pressed', String((button.dataset.choice || PREVIEW_DEFAULT_CHOICE) === choice));
+    });
+  }
+
+  // Switch to a date. Each date keeps its own draft (a never-seen date opens with
+  // the default choice) and the prior date's preview is hidden immediately while
+  // the new one loads; an in-flight response for a superseded date is ignored.
+  function selectPreviewDate(date) {
+    if (date === previewDate) return;
+    previewDate = date;
+    previewData = null;
+    previewError = null;
+    previewLoading = true;
+    syncChoiceButtons();
+    renderPreview();
+  }
+
+  async function loadPreview() {
+    const input = $('epPreviewDate');
+    if (input && input.value) selectPreviewDate(input.value);
+    if (!previewDate) {
+      previewDate = previewDefaultDate();
+      if (input) input.value = previewDate;
+    }
+    const token = (previewRequestSeq += 1);
+    previewLoading = true;
+    previewError = null;
+    renderPreview();
+    const query = new URLSearchParams({ date: previewDate });
+    for (const key of currentRemovals()) query.append('remove', key);
+    try {
+      const data = await api(`/admin/eaglepage/schedule_preview?${query.toString()}`);
+      if (token !== previewRequestSeq) return;   // superseded by a newer request
+      previewData = data;
+      previewError = null;
+    } catch (error) {
+      if (token !== previewRequestSeq) return;   // a superseded error is ignored
+      previewError = (error && error.message) ? error.message : String(error);
+    }
+    previewLoading = false;
+    renderPreview();
+  }
+
   $('epRefresh')?.addEventListener('click', () => load());
+  const PREVIEW_STATE_CLASS = {
+    available: 'good', empty: '', break: 'warn', not_session: 'warn', unpublished: 'warn',
+    unavailable: 'warn', not_observed_for_date: 'warn', not_polled: 'warn', pending: 'warn',
+    explicit: '', operator_defined: '',
+  };
+  const previewStateTag = (state) => tag(String(state || '—'), PREVIEW_STATE_CLASS[state] || '');
+
+  function renderPreviewSources() {
+    const el = $('epPreviewSources');
+    if (!el) return;
+    // While a new date loads, the prior date's preview is hidden — never shown
+    // under the new date's heading.
+    if (previewLoading) { el.innerHTML = `<p class="epNote">Loading preview for ${h(previewDate || 'the selected date')}…</p>`; return; }
+    if (previewError) { el.innerHTML = `<p class="epNote">${tag('Preview unavailable', 'warn')} ${h(previewError)}</p>`; return; }
+    if (!previewData) { el.innerHTML = '<p class="epNote">Load a preview to compare the Algo against a proposed source for a date.</p>'; return; }
+    const s = previewData.sources || {};
+    const o = previewData.observed || {};
+    const dc = s.day_context || {};
+    const sh = s.schedule_horizon || {};
+    const grid = `<div class="epGrid">
+      ${stat('Preview date', h(previewData.date), `Device today ${h(previewData.today)}${previewData.is_today ? ' · today' : ''}`)}
+      ${stat('EagleNEST source', previewStateTag(s.eaglenest?.state), `${h(s.eaglenest?.source || '—')} · ${h(s.eaglenest?.day_type || '—')} ${h(s.eaglenest?.schedule_key || '')}`)}
+      ${stat('PowerSchool source', previewStateTag(s.powerschool?.state), `found ${h(String(s.powerschool?.found))} · in session ${h(String(s.powerschool?.in_session))}${s.powerschool?.bell_schedule_id ? ` · bell ${h(s.powerschool.bell_schedule_id)}` : ''}${s.powerschool?.cycle_day_letter ? ` · ${h(s.powerschool.cycle_day_letter)}` : ''}`)}
+      ${stat('Day Context', dc.found ? tag('Found', 'good') : tag('Missing', 'warn'), dc.found ? `${nice(dc.captured_at)} · ${h(dc.readiness_status || '—')}` : h(dc.error || 'no day context for this date'))}
+      ${stat('Schedule Horizon', sh.found ? tag('Found', 'good') : tag('Missing', 'warn'), `${sh.bell_published ? 'bell published' : 'bell not published'}${sh.custom ? ' · custom' : ''}`)}
+      ${stat('Algo evidence', previewStateTag(o.state), `${o.observed_date ? `observed ${h(o.observed_date)}` : 'no observation'}${o.stale && (o.state === 'available' || o.state === 'empty') ? ' · last observed (stale)' : ''}${o.state === 'available' ? ` · ${h(o.count)} rows${o.skipped ? ` · ${h(o.skipped)} skipped` : ''}` : ''}`)}
+    </div>`;
+    let rows = '';
+    if (o.state === 'available' && Array.isArray(o.items)) {
+      const items = o.items.map((item) => `<li><span class="epBellTime">${h(item.time)}</span> <span class="epBellName">${h(item.name)}</span> <span class="epBellName">· sound unknown</span></li>`).join('');
+      rows = `<p class="epNote">Algo evidence for ${h(previewData.date)}${o.stale ? ' — last observed (stale)' : ''}.</p><ul class="epList epBellsList">${items}</ul>`;
+    } else if (o.state === 'empty') {
+      rows = o.stale
+        ? `<p class="epNote">The Algo last reported an empty day for ${h(previewData.date)} — last observed, not current. This is not a read failure.</p>`
+        : `<p class="epNote">The Algo reported a verified empty day for ${h(previewData.date)} — this is not a read failure.</p>`;
+    } else {
+      rows = `<p class="epNote">No Algo evidence is available for ${h(previewData.date)}. Missing data never implies “No bells”.</p>`;
+    }
+    const candidates = Array.isArray(previewData.removal_candidates) ? previewData.removal_candidates : [];
+    const removalUi = candidates.length ? `<p class="epNote">${tag('Verified removal candidate', 'warn')} Select a row to include it in this date-only preview (nothing is removed on the device). A proposed removal is only offered while the evidence is fresh.</p>
+      <ul class="epList">${candidates.map((key) => `<li><label class="epPreviewInline"><input type="checkbox" data-removal="${h(key)}" ${currentRemovals().includes(key) ? 'checked' : ''}> ${h(key)}</label></li>`).join('')}</ul>` : '';
+    el.innerHTML = `${grid}${rows}${removalUi}`;
+  }
+
+  function renderCustomEditor() {
+    const el = $('epPreviewCustom');
+    if (!el) return;
+    if (currentChoice() !== 'custom') { el.hidden = true; el.innerHTML = ''; return; }
+    el.hidden = false;
+    const sounds = (previewData && previewData.sounds && Array.isArray(previewData.sounds.items)) ? previewData.sounds.items : [];
+    const options = sounds.map((tone) => `<option value="${h(tone.name)}">${h(tone.name)}</option>`).join('');
+    const body = currentCustomRows().map((row, index) => `<tr>
+      <td><input type="time" step="1" data-crow="${index}" data-field="time" value="${h(row.time)}"></td>
+      <td><input type="text" data-crow="${index}" data-field="label" value="${h(row.label)}" placeholder="Period label"></td>
+      <td><select data-crow="${index}" data-field="sound"><option value="">(unknown)</option>${options}</select></td>
+      <td><button type="button" class="ecButton" data-crow="${index}" data-remove="1">Remove</button></td>
+    </tr>`).join('');
+    const soundNote = sounds.length ? '' : ' No cached sound inventory is available; sound choices are unavailable.';
+    el.innerHTML = `<p class="epNote">Custom rows are held in memory only and are never saved. Sound choices come from the cached Algo sound inventory.${soundNote}</p>
+      <table class="epPreviewTable"><thead><tr><th>Time (ET)</th><th>Label</th><th>Sound</th><th></th></tr></thead><tbody>${body || '<tr><td colspan="4" class="epNote">No custom rows yet.</td></tr>'}</tbody></table>
+      <button type="button" id="epPreviewAdd" class="ecButton">Add row</button>`;
+    el.querySelectorAll('select[data-field="sound"]').forEach((select) => {
+      const index = Number(select.dataset.crow);
+      const rows = currentCustomRows();
+      if (rows[index]) select.value = rows[index].sound || '';
+    });
+  }
+
+  function previewRowsForChoice() {
+    if (!previewData) return { rows: [], usable: false };
+    if (currentChoice() === 'custom') {
+      const usable = previewData.observed?.state === 'available' || previewData.observed?.state === 'empty';
+      const fresh = usable && previewData.observed?.stale !== true;
+      return { rows: customComparison(usable, fresh), usable };
+    }
+    if (currentChoice() === 'no_bells') return { rows: [], usable: false };
+    const choice = previewData.choices?.[currentChoice()];
+    return { rows: choice?.comparison?.rows || [], usable: choice?.comparison?.usable === true };
+  }
+
+  // The same evidence-gated rule the Worker uses, applied to in-memory Custom
+  // rows: a custom row pairs with a uniquely identified Algo event only through an
+  // owner-approved correspondence (`approved_correspondence`); a shared time or
+  // label is never enough on its own. Match/Time shift require fresh evidence.
+  function customComparison(usable, fresh) {
+    const observed = Array.isArray(previewData?.observed?.items) ? previewData.observed.items : [];
+    const approved = (Array.isArray(previewData?.approved_correspondence) ? previewData.approved_correspondence : [])
+      .map((entry) => ({ proposed: previewIdentity(entry?.proposed), observed: previewIdentity(entry?.observed) }))
+      .filter((entry) => entry.proposed && entry.observed);
+    const observedNames = observed.map((item) => previewIdentity(item.name));
+    const rows = currentCustomRows().map((row) => {
+      const seconds = previewSeconds(row.time);
+      const lead = previewApplyLead(seconds);
+      return {
+        key: row.key, label: row.label || '(custom)', audible_time: seconds === null ? null : previewClock(seconds),
+        audible_seconds: seconds, proposed_trigger: lead.time, trigger_day_offset: lead.dayOffset,
+        sound: row.sound || null, sound_known: !!row.sound, observed_trigger: null, observed_name: null,
+        delta_seconds: null, change: usable ? 'unverified_candidate' : 'not_observed', candidate: true,
+        stale: usable && !fresh,
+      };
+    });
+    if (!usable) return rows;
+    const pairing = new Map();
+    const ambiguous = new Set();
+    const claims = new Map();
+    rows.forEach((row, index) => {
+      if (row.audible_seconds === null) { row.change = 'missing_time'; return; }
+      const tokens = [row.key, row.label].map(previewIdentity).filter(Boolean);
+      const entries = approved.filter((entry) => tokens.includes(entry.proposed));
+      if (!entries.length) { row.change = 'unverified_candidate'; return; }
+      const matches = new Set();
+      let multiple = entries.length > 1;
+      for (const entry of entries) {
+        const hits = [];
+        observedNames.forEach((name, oi) => { if (name && name === entry.observed) hits.push(oi); });
+        if (hits.length > 1) multiple = true;
+        hits.forEach((oi) => matches.add(oi));
+      }
+      // Multiple possible Algo rows are ambiguous; an approved event that is not
+      // observed stays an unverified candidate.
+      if (multiple || matches.size > 1) { ambiguous.add(index); row.change = 'ambiguous_match'; return; }
+      if (matches.size === 0) { row.change = 'unverified_candidate'; return; }
+      const oi = [...matches][0];
+      pairing.set(index, oi);
+      if (!claims.has(oi)) claims.set(oi, []);
+      claims.get(oi).push(index);
+    });
+    for (const [oi, list] of claims) {
+      if (list.length > 1) list.forEach((index) => { ambiguous.add(index); pairing.delete(index); rows[index].change = 'ambiguous_match'; });
+    }
+    rows.forEach((row, index) => {
+      if (ambiguous.has(index)) return;
+      const oi = pairing.get(index);
+      if (oi === undefined) return;
+      const item = observed[oi];
+      row.observed_trigger = item.time;
+      row.observed_name = item.name || null;
+      if (!fresh) { row.change = 'last_observed'; row.stale = true; return; }
+      // Observed trigger minus proposed trigger; the proposed trigger is the
+      // audible time with the seven-second lead subtracted once (midnight-safe).
+      const delta = previewSeconds(item.time) - (row.audible_seconds - PREVIEW_LEAD_SECONDS);
+      row.delta_seconds = delta;
+      row.change = delta === 0 ? 'match' : 'time_shift';
+    });
+    return rows;
+  }
+
+  function previewRowTag(row) {
+    return tag(PREVIEW_CHANGE_LABELS[row.change] || row.change || '—', PREVIEW_CHANGE_CLASS[row.change] || '');
+  }
+
+  function renderPreviewTable() {
+    const el = $('epPreviewResult');
+    if (!el) return;
+    if (previewLoading) { el.innerHTML = ''; return; }
+    if (previewError) { el.innerHTML = `<p class="epNote">${h(previewError)}</p>`; return; }
+    if (!previewData) { el.innerHTML = ''; return; }
+    if (currentChoice() === 'no_bells') {
+      el.innerHTML = `<p class="epNote">${tag('No bells (explicit)', '')} “No bells” is selected for ${h(previewData.date)} as an explicit, date-only choice. Nothing is written to the device.</p>`;
+      return;
+    }
+    const { rows } = previewRowsForChoice();
+    if (!rows.length) { el.innerHTML = '<p class="epNote">No rows to compare for this source and date.</p>'; return; }
+    const body = rows.map((row) => {
+      const audible = row.audible_time ? `<span class="epBellTime">${h(row.audible_time)}</span>` : '<span class="epNote">—</span>';
+      const proposed = row.proposed_trigger ? h(row.proposed_trigger) : '—';
+      const observed = row.observed_trigger ? `<span class="epBellTime">${h(row.observed_trigger)}</span>` : '<span class="epNote">not observed</span>';
+      const label = row.label ? h(row.label) : '—';
+      const sound = row.sound ? h(row.sound) : (row.source === 'device' ? 'unknown' : 'unverified');
+      const delta = Number.isFinite(row.delta_seconds) ? (row.delta_seconds > 0 ? `+${row.delta_seconds}` : String(row.delta_seconds)) : '—';
+      const midnight = row.trigger_day_offset === -1 ? ' <span class="epNote">(prev. day)</span>' : '';
+      return `<tr><td>${audible}${label !== '—' ? `<div class="epNote">${label}</div>` : ''}</td><td>${proposed}${midnight}</td><td>${observed}</td><td>${sound}</td><td>${delta}</td><td>${previewRowTag(row)}</td></tr>`;
+    }).join('');
+    el.innerHTML = `<table class="epPreviewTable"><thead><tr><th>Audible (ET)</th><th>Proposed trigger</th><th>Observed trigger</th><th>Sound</th><th>Δ (s)</th><th>Change</th></tr></thead><tbody>${body}</tbody></table>`;
+  }
+
+
+  function renderPreviewFlags() {
+    const el = $('epPreviewFlags');
+    if (!el) return;
+    if (previewLoading) { el.innerHTML = ''; return; }
+    if (!previewData) { el.innerHTML = ''; return; }
+    const flags = Array.isArray(previewData.flags) ? previewData.flags : [];
+    const notes = Array.isArray(previewData.notes) ? previewData.notes : [];
+    const flagRows = flags.map((flag) => `<li>${tag(String(flag.kind).replace(/_/g, ' '), 'warn')} ${h(flag.detail)}</li>`).join('');
+    const noteRows = notes.map((note) => `<li>${h(note)}</li>`).join('');
+    el.innerHTML = `${flags.length ? `<p class="epNote">Findings</p><ul class="epList epPreviewFlagsList">${flagRows}</ul>` : '<p class="epNote">No findings for this source and date.</p>'}
+      <p class="epNote">Notes</p><ul class="epList epPreviewFlagsList">${noteRows}</ul>`;
+  }
+
+  function renderPreview() { renderPreviewSources(); renderCustomEditor(); renderPreviewTable(); renderPreviewFlags(); }
+
+  function startPreview() {
+    if (previewStarted) return;
+    previewStarted = true;
+    const dateInput = $('epPreviewDate');
+    if (dateInput) { dateInput.value = previewDefaultDate(); previewDate = dateInput.value; }
+    $('epPreviewLoad')?.addEventListener('click', () => loadPreview());
+    // Changing the date switches to that date's own draft (default choice on first
+    // use) and hides the prior date's preview while the new one loads.
+    dateInput?.addEventListener('change', () => loadPreview());
+    document.querySelectorAll('.epChoice').forEach((button) => button.addEventListener('click', () => {
+      draftFor(previewDate).choice = button.dataset.choice || PREVIEW_DEFAULT_CHOICE;
+      syncChoiceButtons();
+      renderPreview();
+    }));
+    $('epPreviewSources')?.addEventListener('change', (event) => {
+      const key = event.target?.dataset?.removal;
+      if (typeof key !== 'string') return;
+      const draft = draftFor(previewDate);
+      draft.removals = event.target.checked
+        ? Array.from(new Set([...draft.removals, key]))
+        : draft.removals.filter((value) => value !== key);
+      loadPreview();
+    });
+    $('epPreviewCustom')?.addEventListener('input', (event) => {
+      const target = event.target;
+      const index = Number(target?.dataset?.crow);
+      const field = target?.dataset?.field;
+      const rows = currentCustomRows();
+      if (!Number.isInteger(index) || !field || !rows[index]) return;
+      rows[index][field] = field === 'sound' ? (target.value || null) : target.value;
+      renderPreviewTable(); renderPreviewFlags();
+    });
+    $('epPreviewCustom')?.addEventListener('click', (event) => {
+      const target = event.target;
+      if (target?.id === 'epPreviewAdd') {
+        const rows = currentCustomRows();
+        rows.push({ key: `custom:${Date.now()}:${rows.length}`, time: '08:00:00', label: '', sound: null });
+        renderPreview(); return;
+      }
+      const index = Number(target?.dataset?.crow);
+      const rows = currentCustomRows();
+      if (target?.dataset?.remove === '1' && Number.isInteger(index) && rows[index]) {
+        rows.splice(index, 1);
+        renderPreview();
+      }
+    });
+    loadPreview();
+  }
+
+
   authenticate();
 })();

@@ -14,4 +14,20 @@
 .epList { margin: 10px 0 0; padding-left: 18px; columns: 2; column-gap: 24px; }
 .epList li { break-inside: avoid; padding: 2px 0; }
 .epNote { margin-top: 10px; font-size: 13px; opacity: .78; }
+/* EAGLEPAGE_PHASE3A — read-only schedule comparison & publish preview. */
+.epPreviewBar { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 12px; margin-top: 12px; }
+.epPreviewField { display: flex; flex-direction: column; gap: 4px; font-size: 12px; letter-spacing: .04em; text-transform: uppercase; opacity: .8; }
+.epPreviewField input { font-size: 15px; }
+.epPreviewChoices { display: flex; flex-wrap: wrap; gap: 8px; }
+.epChoice[aria-pressed="true"] { border-color: var(--ecAccent, #c9a227); font-weight: 650; }
+.epPreviewSources { margin-top: 12px; }
+.epPreviewCustom { margin-top: 12px; }
+.epPreviewInline { display: inline-flex; align-items: center; gap: 6px; }
+.epPreviewTable { width: 100%; border-collapse: collapse; margin-top: 12px; font-size: 14px; }
+.epPreviewTable th, .epPreviewTable td { text-align: left; padding: 6px 8px; border-bottom: 1px solid var(--ecLine, rgba(120,120,140,.28)); vertical-align: top; }
+.epPreviewTable th { font-size: 12px; letter-spacing: .04em; text-transform: uppercase; opacity: .7; }
+.epPreviewTable input, .epPreviewTable select { max-width: 140px; font-size: 14px; }
+.epPreviewFlags { margin-top: 12px; }
+.epPreviewFlagsList { columns: 1; }
+.epPreviewCustom[hidden] { display: none; }
 @media (max-width: 640px) { .epList { columns: 1; } .epBellsList { columns: 1; } }
