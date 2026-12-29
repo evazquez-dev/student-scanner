@@ -10,10 +10,10 @@
   <script src="https://accounts.google.com/gsi/client" async defer></script>
   <link rel="stylesheet" href="./nav.css">
   <link rel="stylesheet" href="./eaglecast_status.css?v=20261223-theme-light">
-  <link rel="stylesheet" href="./eaglepage_status.css?v=20261229-phase3c">
+  <link rel="stylesheet" href="./eaglepage_status.css?v=20261229-draft1">
   <script>(()=>{try{document.documentElement.dataset.theme=localStorage.getItem('ss_theme_v1')||((matchMedia('(prefers-color-scheme: light)').matches)?'light':'dark')}catch{}})();</script>
   <script src="./brand.js" defer></script><script src="./nav.js" defer></script>
-  <script src="./eaglepage_status.js?v=20261229-phase3c" defer></script>
+  <script src="./eaglepage_status.js?v=20261229-draft1" defer></script>
 </head>
 <body data-module="super_admin">
   <div class="ecShell">
@@ -52,7 +52,7 @@
       </section>
       <section class="ecCard" aria-label="Schedule comparison preview">
         <h2>Schedule comparison preview</h2>
-        <p class="ecMuted">Read-only. Compares the Algo's observed resolved bells for a date against a proposed source of period boundaries, and shows a dated before/after from a supervised capture. Preview choices are held in memory only — viewing or editing never writes to the device, to EagleNEST or to the Algo.</p>
+        <p class="ecMuted">Read-only. Compares the Algo's observed resolved bells for a date against a proposed source of period boundaries, and shows a dated before/after from a supervised capture. Preview choices are held in memory only — viewing or editing never writes to the device, to EagleNEST or to the Algo. The schedule draft editor is keyed by date and source; its drafts are held in memory for this page session only and clear on reload — nothing is saved.</p>
         <div class="epPreviewBar">
           <label class="epPreviewField"><span>Date</span><input type="date" id="epPreviewDate"></label>
           <label class="epPreviewField"><span>Capture ref</span><input type="text" id="epPreviewCapture" placeholder="cap-YYYY-MM-DD-…" autocomplete="off"></label>
@@ -64,6 +64,7 @@
             <button type="button" class="ecButton epChoice" data-choice="no_bells" aria-pressed="false">No bells</button>
           </div>
           <button type="button" id="epPreviewLoad" class="ecButton ecPrimary">Load preview</button>
+          <button type="button" id="epPreviewApply" class="ecButton" disabled aria-disabled="true" title="Disabled — the Algo apply path is gated pending Algo Support confirmation of single-occurrence REST skip/restore (see PHASE3C.md).">Apply (disabled)</button>
         </div>
         <div id="epPreviewSources" class="epPreviewSources"></div>
         <div id="epPreviewCustom" class="epPreviewCustom" hidden></div>

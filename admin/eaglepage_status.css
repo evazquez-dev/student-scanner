@@ -30,6 +30,10 @@
 .epPreviewFlags { margin-top: 12px; }
 .epPreviewFlagsList { columns: 1; }
 .epPreviewCustom[hidden] { display: none; }
+/* EAGLEPAGE schedule draft editor (frontend-only, in-memory by date and source). */
+.epDraftTable input[type="time"] { max-width: 120px; }
+.epDraftActions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
+.ecButton[disabled] { opacity: .55; cursor: not-allowed; }
 /* EAGLEPAGE_PHASE3C — read-only dated before/after (preview only). */
 .epPreviewDated { margin-top: 12px; }
 .epPreviewDated code { font-size: 12px; opacity: .85; }

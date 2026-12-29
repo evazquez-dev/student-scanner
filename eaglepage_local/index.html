@@ -9,9 +9,9 @@
   <meta name="api-base" content="http://localhost:8787/">
   <title>EaglePAGE · Bell System (local rehearsal)</title>
   <link rel="stylesheet" href="../admin/eaglecast_status.css?v=20261223-theme-light">
-  <link rel="stylesheet" href="../admin/eaglepage_status.css?v=20261229-phase3c">
+  <link rel="stylesheet" href="../admin/eaglepage_status.css?v=20261229-draft1">
   <script>(()=>{try{document.documentElement.dataset.theme=localStorage.getItem('ss_theme_v1')||((matchMedia('(prefers-color-scheme: light)').matches)?'light':'dark')}catch{}})();</script>
-  <script src="../admin/eaglepage_status.js?v=20261229-phase3c" defer></script>
+  <script src="../admin/eaglepage_status.js?v=20261229-draft1" defer></script>
 </head>
 <body data-module="super_admin" data-local-rehearsal="1">
   <div class="ecShell">
@@ -58,6 +58,7 @@
             <button type="button" class="ecButton epChoice" data-choice="no_bells" aria-pressed="false">No bells</button>
           </div>
           <button type="button" id="epPreviewLoad" class="ecButton ecPrimary">Load preview</button>
+          <button type="button" id="epPreviewApply" class="ecButton" disabled aria-disabled="true" title="Disabled — the Algo apply path is gated pending Algo Support confirmation of single-occurrence REST skip/restore (see PHASE3C.md).">Apply (disabled)</button>
         </div>
         <div id="epPreviewSources" class="epPreviewSources"></div>
         <div id="epPreviewCustom" class="epPreviewCustom" hidden></div>

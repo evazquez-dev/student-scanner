@@ -214,8 +214,9 @@ test('the dashboard and rehearsal pages pin the current asset version', () => {
   const pages = ['admin/eaglepage_status.html', 'eaglepage_local/index.html'];
   for (const page of pages) {
     const html = read(page);
-    assert.match(html, /eaglepage_status\.js\?v=20261229-phase3c/, `${page} must pin the Phase 3C JavaScript`);
-    assert.match(html, /eaglepage_status\.css\?v=20261229-phase3c/, `${page} must pin the Phase 3C stylesheet`);
+    assert.match(html, /eaglepage_status\.js\?v=20261229-draft1/, `${page} must pin the draft-editor JavaScript`);
+    assert.match(html, /eaglepage_status\.css\?v=20261229-draft1/, `${page} must pin the draft-editor stylesheet`);
+    assert.doesNotMatch(html, /20261229-phase3c/, `${page} must not pin the previous cache key`);
     assert.doesNotMatch(html, /20261228-phase3b/, `${page} must not pin the stale Phase 3B cache key`);
     assert.doesNotMatch(html, /20261228-phase3a/, `${page} must not pin the stale Phase 3A cache key`);
     assert.doesNotMatch(html, /20261228-phase2a/, `${page} must not pin the stale Phase 2A cache key`);
@@ -260,5 +261,73 @@ test('the dashboard renders the Phase 3C read-only dated before/after (preview o
   assert.match(js, /const previewDatedExpired = \(\) =>/);
   assert.match(js, /previewDatedExpired\(\) && !previewDatedExpiredRendered/);
   assert.match(js, /previewDatedDeadline = datedLifetime === null \? null : issuedAt \+ datedLifetime/);
+});
+
+test('the dashboard renders the frontend-only schedule draft editor', () => {
+  // The editor reuses the existing read-only Worker preview; Apply is inert and
+  // both production approval lists stay empty (guarded by the Worker tests).
+  const html = read('admin/eaglepage_status.html');
+  assert.match(html, /id="epPreviewApply"/);
+  assert.match(html, /id="epPreviewApply"[^>]*disabled/);
+  assert.match(html, /clear on reload/);
+  const rehearsal = read('eaglepage_local/index.html');
+  assert.match(rehearsal, /id="epPreviewApply"[^>]*disabled/);
+
+  const js = read('admin/eaglepage_status.js');
+  // The editable draft is keyed by (HS date, source). Only source-proposal rows
+  // are seeded (`candidate === true`); an observed-only Algo row is never seeded.
+  assert.match(js, /draft\.sources = \{/);
+  assert.match(js, /function seedRowsFromComparison\(source\)/);
+  assert.match(js, /\.filter\(\(row\) => row\.candidate === true\)/);
+  assert.match(js, /function ensureDraftSeeded\(source\)/);
+  assert.match(js, /function currentDraftRows\(\)/);
+  // EagleNEST is the default source for a newly opened date.
+  assert.match(js, /const PREVIEW_DEFAULT_CHOICE = 'eaglenest'/);
+  // The reuse rule requires the source row to still exist AND its relevant values
+  // to still match the seed — a matching key alone is insufficient; an edit, an
+  // exclusion or a source change withholds the draft-row comparison.
+  assert.match(js, /function draftRowComparison\(row\)/);
+  assert.match(js, /wTime !== row\.seedTime \|\| wLabel !== row\.seedLabel/);
+  assert.match(js, /Comparison withheld \(edited\)/);
+  // The derived Algo trigger reuses the existing seven-second helper exactly once.
+  assert.match(js, /function draftTriggerHtml\(row\)/);
+  assert.match(js, /const lead = previewApplyLead\(seconds\)/);
+  // Reset from source, the Test Bell Exclude/Restore control and the manual
+  // "Add Test Bell row" affordance are all present.
+  assert.match(js, /function resetDraftFromSource\(\)/);
+  assert.match(js, /data-testbell=/);
+  assert.match(js, /epPreviewAddTestBell/);
+  assert.match(js, /function renderDraftEditor\(\)/);
+  assert.match(js, /renderDraftEditor\(\); renderPreviewTable\(\)/);
+  // The Worker's comparison stays as a labelled "Original source comparison".
+  assert.match(js, /Original source comparison/);
+  // The editor is in memory only — no persistence and no mutation path.
+  assert.doesNotMatch(js, /localStorage\.setItem\(/);
+  assert.match(read('admin/eaglepage_status.css'), /\.epDraftTable/);
+});
+
+test('the draft editor withholds expired evidence, excluded rows and unavailable sources', () => {
+  const js = read('admin/eaglepage_status.js');
+  // Finding 1 — an expired/stale observation withholds the seeded draft comparison
+  // (the audible and trigger times are preserved; the display re-renders on the tick).
+  assert.match(js, /if \(previewEvidenceExpired\(\)\) return \{ state: 'expired' \}/);
+  assert.match(js, /expired: 'Comparison withheld \(evidence expired\)'/);
+  assert.match(js, /previewExpiredRendered = true;\n    renderPreview\(\);/);
+  // Finding 2 — an excluded row is withheld for every source and omitted from the
+  // Custom proposal comparison (but kept in the editor so it can be Restored).
+  assert.match(js, /if \(row\.excluded\) return `<span class="epNote">/);
+  assert.match(js, /currentCustomRows\(\)\.filter\(\(row\) => row\.excluded !== true\)\.map/);
+  // Finding 3 — a source with no data is not marked seeded; Reset does not clear
+  // while the source is unavailable; manual rows are preserved on recovery.
+  assert.match(js, /function sourceAvailable\(source\)/);
+  assert.match(js, /if \(!sourceAvailable\(source\)\) return;/);
+  assert.match(js, /if \(!sourceAvailable\(choice\)\) \{ renderPreview\(\); return; \}/);
+  assert.match(js, /const manual = bucket\.rows\.filter\(\(row\) => row\.seedKey == null\)/);
+  assert.match(js, /bucket\.rows = seedRowsFromComparison\(source\)\.concat\(manual\)/);
+  // Finding 4 — a Test Bell is matched by the normalized "Test Bell" label EXACTLY,
+  // never by a substring (an ordinary period such as "Testing Block" is not one).
+  assert.match(js, /const previewIsTestBell = \(row\) => String\(row && row\.label \|\| ''\)\.trim\(\)/);
+  assert.match(js, /\.toLowerCase\(\) === 'test bell'/);
+  assert.doesNotMatch(js, /const previewIsTestBell = \(row\) => \/test\/i/);
 });
 

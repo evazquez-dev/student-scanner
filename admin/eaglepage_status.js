@@ -420,6 +420,14 @@
     let draft = previewDrafts.get(date);
     if (!draft) {
       draft = { choice: PREVIEW_DEFAULT_CHOICE, customRows: [], removals: [], removalDeadline: null };
+      // The editable draft is keyed by (HS date, source). A never-seen source starts
+      // unseeded; EagleNEST and PowerSchool seed their rows from the Worker's
+      // read-only comparison on first open, and Custom starts blank. Rows are held
+      // in memory for this page session only and clear on reload; nothing is saved.
+      draft.sources = {
+        eaglenest: { rows: [], seeded: false },
+        powerschool: { rows: [], seeded: false },
+      };
       previewDrafts.set(date, draft);
     }
     return draft;
@@ -726,28 +734,213 @@
     el.innerHTML = `${grid}${rows}${expiredUi}${incompleteUi}${undatedUi}${removalUi}`;
   }
 
-  function renderCustomEditor() {
+  // --- Schedule draft editor -------------------------------------------------
+  // The editable draft is keyed by (HS date, source). EagleNEST and PowerSchool
+  // seed their rows from the Worker's read-only comparison (`candidate === true`
+  // source-proposal rows only — an observed-only Algo row is NEVER seeded); Custom
+  // starts blank. Every draft row is held in memory for this page session and
+  // clears on reload. The only editable time is the intended AUDIBLE time in ET;
+  // the Algo trigger is derived from it by subtracting the seven-second lead
+  // exactly once (an observed Algo trigger is never used as an audible input).
+  const DRAFT_ORIGIN_LABELS = { eaglenest: 'EagleNEST', powerschool: 'PowerSchool', custom: 'Custom' };
+  // UI-only recognition of a Test Bell row (an affordance for the Exclude/Restore
+  // control). It never infers a removal, never touches the Phase 3C capture / event
+  // selection / hypothetical-skip request, and is never seeded from observed data.
+  // The Worker's identity list (empty) still governs any real removal. A source row
+  // is a Test Bell only when its label matches the normalized "Test Bell" EXACTLY —
+  // a substring match would mislabel an ordinary period such as "Testing Block". A
+  // manually added Test Bell row is marked explicitly (`testBell: true`) and does not
+  // rely on this test.
+  const previewIsTestBell = (row) => String(row && row.label || '').trim().replace(/\s+/g, ' ').toLowerCase() === 'test bell';
+  // The labels shown when a draft-row comparison is withheld. A matching key alone
+  // is never enough: the source row must still exist AND its relevant values must
+  // still match the original seed.
+  const DRAFT_WITHHELD = {
+    edited: 'Comparison withheld (edited)',
+    source_changed: 'Comparison withheld (source changed)',
+    seed_changed: 'Comparison withheld (source changed since seed)',
+    source_row_gone: 'Comparison withheld (source row no longer present)',
+    expired: 'Comparison withheld (evidence expired)',
+    excluded: 'Excluded (preview only)',
+  };
+
+  // The rows of the selected source's draft for the selected date.
+  function currentDraftRows() {
+    const draft = draftFor(previewDate);
+    if (currentChoice() === 'custom') return draft.customRows;
+    const bucket = draft.sources[currentChoice()];
+    return bucket ? bucket.rows : [];
+  }
+
+  // Seed a source's draft from the Worker's comparison. Only source-proposal rows
+  // (`candidate === true`) are seeded; observed-only Algo rows (source 'device',
+  // audible_time null) are excluded. The seed snapshot (key + audible time + label)
+  // is retained so a later refresh can prove the row still matches before its
+  // comparison is reused.
+  function seedRowsFromComparison(source) {
+    const cmp = previewData && previewData.choices ? previewData.choices[source] : null;
+    const rows = cmp && cmp.comparison && Array.isArray(cmp.comparison.rows)
+      ? cmp.comparison.rows.filter((row) => row.candidate === true) : [];
+    return rows.map((row, index) => ({
+      id: `${source}:${row.key}:${index}`, origin: source, key: row.key,
+      seedKey: row.key, seedTime: row.audible_time == null ? null : row.audible_time,
+      seedLabel: row.label == null ? null : row.label,
+      time: row.audible_time == null ? '' : row.audible_time,
+      label: row.label || '', sound: row.sound || null,
+      edited: false, excluded: false, testBell: previewIsTestBell(row),
+    }));
+  }
+
+  // A source is "available" when the Worker returned a usable comparison for it — a
+  // real answer (available / empty / break / not-in-session / unpublished). An
+  // 'unavailable' source has no data to seed from.
+  function sourceAvailable(source) {
+    const choice = previewData && previewData.choices ? previewData.choices[source] : null;
+    return !!choice && choice.state !== 'unavailable'
+      && !!choice.comparison && Array.isArray(choice.comparison.rows);
+  }
+
+  function ensureDraftSeeded(source) {
+    if (source === 'custom' || source === 'no_bells') return;
+    const draft = draftFor(previewDate);
+    const bucket = draft.sources[source] || (draft.sources[source] = { rows: [], seeded: false });
+    if (bucket.seeded) return;
+    // A source with no data is NOT marked seeded, so an untouched draft seeds once
+    // the source recovers. Any manual rows the operator added while it was missing
+    // are kept and appended after the source rows.
+    if (!sourceAvailable(source)) return;
+    const manual = bucket.rows.filter((row) => row.seedKey == null);
+    bucket.rows = seedRowsFromComparison(source).concat(manual);
+    bucket.seeded = true;
+  }
+
+  // Reset from source: load the LATEST available source values into the current
+  // draft (a full re-seed), or clear the Custom draft to blank. When the source is
+  // unavailable there is nothing to reload, so the operator's rows are NOT cleared.
+  function resetDraftFromSource() {
+    const choice = currentChoice();
+    const draft = draftFor(previewDate);
+    if (choice === 'custom') { draft.customRows = []; renderPreview(); return; }
+    if (!sourceAvailable(choice)) { renderPreview(); return; }
+    draft.sources[choice] = { rows: [], seeded: false };
+    ensureDraftSeeded(choice);
+    renderPreview();
+  }
+  // The reuse rule for a seeded (EagleNEST/PowerSchool) draft row: reuse the CURRENT
+  // Worker comparison only when the source row still exists AND its relevant values
+  // still match the original seed. After an edit, an exclusion or a source change
+  // the comparison is withheld. A matching key alone is insufficient.
+  function draftRowComparison(row) {
+    if (row.excluded) return { state: 'excluded' };
+    if (row.edited) return { state: 'edited' };
+    if (row.origin !== currentChoice()) return { state: 'source_changed' };
+    // A stale or expired observation can no longer support a current comparison:
+    // withhold the status and delta (the audible and trigger times are preserved).
+    if (previewEvidenceExpired()) return { state: 'expired' };
+    const cmp = previewData && previewData.choices ? previewData.choices[row.origin] : null;
+    const wrow = cmp && cmp.comparison && Array.isArray(cmp.comparison.rows)
+      ? cmp.comparison.rows.find((x) => x.key === row.seedKey) : null;
+    if (!wrow) return { state: 'source_row_gone' };
+    const wTime = wrow.audible_time == null ? null : wrow.audible_time;
+    const wLabel = wrow.label == null ? null : wrow.label;
+    if (wTime !== row.seedTime || wLabel !== row.seedLabel) return { state: 'seed_changed' };
+    return { state: 'reused', row: wrow };
+  }
+
+  // Custom rows are authored, so their comparison is the existing in-memory
+  // evidence-gated rule (`customComparison`), matched by row key.
+  function customComparisonMap(usable, fresh, complete) {
+    const map = new Map();
+    for (const row of customComparison(usable, fresh, complete)) map.set(row.key, row);
+    return map;
+  }
+
+  function draftComparisonHtml(choice, row) {
+    // An excluded row keeps its place in the editor (so it can be Restored) but its
+    // draft comparison is withheld for every source.
+    if (row.excluded) return `<span class="epNote">${h(DRAFT_WITHHELD.excluded)}</span>`;
+    if (choice === 'custom') {
+      const usable = !!(previewData && previewData.observed
+        && (previewData.observed.state === 'available' || previewData.observed.state === 'empty'));
+      const fresh = usable && previewData.observed.stale !== true;
+      const complete = usable && previewData.evidence_complete === true && !previewEvidenceExpired();
+      const cmp = customComparisonMap(usable, fresh, complete).get(row.key);
+      if (!cmp) return '<span class="epNote">—</span>';
+      const delta = Number.isFinite(cmp.delta_seconds) ? (cmp.delta_seconds > 0 ? `+${cmp.delta_seconds}` : String(cmp.delta_seconds)) : '';
+      return `${h(PREVIEW_CHANGE_LABELS[cmp.change] || cmp.change || '—')}${delta ? ` <span class="epNote">Δ ${h(delta)}s</span>` : ''}`;
+    }
+    const cmp = draftRowComparison(row);
+    if (cmp.state === 'reused') {
+      const delta = Number.isFinite(cmp.row.delta_seconds) ? (cmp.row.delta_seconds > 0 ? `+${cmp.row.delta_seconds}` : String(cmp.row.delta_seconds)) : '';
+      return `${h(PREVIEW_CHANGE_LABELS[cmp.row.change] || cmp.row.change || '—')}${delta ? ` <span class="epNote">Δ ${h(delta)}s</span>` : ''}`;
+    }
+    return `<span class="epNote">${h(DRAFT_WITHHELD[cmp.state] || 'Comparison withheld')}</span>`;
+  }
+
+  // The derived Algo trigger: the intended audible time in ET with the seven-second
+  // lead subtracted exactly once (both ET dates preserved across midnight).
+  function draftTriggerHtml(row) {
+    const seconds = previewSeconds(row.time);
+    if (seconds === null) return '<span class="epNote">—</span>';
+    const lead = previewApplyLead(seconds);
+    const prev = lead.dayOffset === -1 ? ' <span class="epNote">(prev. day)</span>' : '';
+    return `<span class="epBellTime">${h(lead.time)}</span>${prev}`;
+  }
+  function renderDraftEditor() {
     const el = $('epPreviewCustom');
     if (!el) return;
-    if (currentChoice() !== 'custom') { el.hidden = true; el.innerHTML = ''; return; }
+    const choice = currentChoice();
+    if (!previewData || choice === 'no_bells') { el.hidden = true; el.innerHTML = ''; return; }
     el.hidden = false;
-    const sounds = (previewData && previewData.sounds && Array.isArray(previewData.sounds.items)) ? previewData.sounds.items : [];
+    ensureDraftSeeded(choice);
+    const rows = currentDraftRows();
+    const sounds = (previewData.sounds && Array.isArray(previewData.sounds.items)) ? previewData.sounds.items : [];
     const options = sounds.map((tone) => `<option value="${h(tone.name)}">${h(tone.name)}</option>`).join('');
-    const body = currentCustomRows().map((row, index) => `<tr>
-      <td><input type="time" step="1" data-crow="${index}" data-field="time" value="${h(row.time)}"></td>
-      <td><input type="text" data-crow="${index}" data-field="label" value="${h(row.label)}" placeholder="Period label"></td>
-      <td><select data-crow="${index}" data-field="sound"><option value="">(unknown)</option>${options}</select></td>
-      <td><button type="button" class="ecButton" data-crow="${index}" data-remove="1">Remove</button></td>
-    </tr>`).join('');
     const soundNote = sounds.length ? '' : ' No cached sound inventory is available; sound choices are unavailable.';
-    el.innerHTML = `<p class="epNote">Custom rows are held in memory only and are never saved. Sound choices come from the cached Algo sound inventory.${soundNote}</p>
-      <table class="epPreviewTable"><thead><tr><th>Time (ET)</th><th>Label</th><th>Sound</th><th></th></tr></thead><tbody>${body || '<tr><td colspan="4" class="epNote">No custom rows yet.</td></tr>'}</tbody></table>
-      <button type="button" id="epPreviewAdd" class="ecButton">Add row</button>`;
+    const powerschoolNote = choice === 'powerschool'
+      ? ' PowerSchool supplies period times only — it carries no bell rule, so every row is a candidate.' : '';
+    const hasTestBell = rows.some((row) => row.testBell);
+    const body = rows.map((row, index) => {
+      const excluded = row.excluded ? ` ${tag('Excluded (preview only)', 'warn')}` : '';
+      const testBellCell = row.testBell
+        ? `<button type="button" class="ecButton" data-testbell="${index}">${row.excluded ? 'Restore' : 'Exclude'}</button>${excluded}`
+        : '<span class="epNote">—</span>';
+      return `<tr data-drow="${index}">
+        <td><input type="time" step="1" data-crow="${index}" data-field="time" value="${h(row.time)}"></td>
+        <td><input type="text" data-crow="${index}" data-field="label" value="${h(row.label)}" placeholder="Period label"></td>
+        <td><select data-crow="${index}" data-field="sound"><option value="">(unknown)</option>${options}</select></td>
+        <td data-trigger="${index}">${draftTriggerHtml(row)}</td>
+        <td data-cmp="${index}">${draftComparisonHtml(choice, row)}</td>
+        <td>${testBellCell}</td>
+        <td><button type="button" class="ecButton" data-crow="${index}" data-remove="1">Remove</button></td>
+      </tr>`;
+    }).join('');
+    const resetButton = choice === 'custom'
+      ? '<button type="button" id="epPreviewReset" class="ecButton">Clear rows</button>'
+      : '<button type="button" id="epPreviewReset" class="ecButton">Reset from source</button>';
+    const testBellButton = hasTestBell ? ''
+      : '<button type="button" id="epPreviewAddTestBell" class="ecButton">Add Test Bell row</button>';
+    el.innerHTML = `<p class="epNote">Draft editor — ${h(DRAFT_ORIGIN_LABELS[choice] || choice)} for ${h(previewDate)}. Editable rows are held in memory for this page session and clear on reload; nothing is saved. The Algo trigger is the intended audible time in ET with the seven-second lead subtracted once.${powerschoolNote}${soundNote}</p>
+      <table class="epPreviewTable epDraftTable"><thead><tr><th>Audible (ET)</th><th>Label</th><th>Sound</th><th>Algo trigger</th><th>Comparison</th><th>Test Bell</th><th></th></tr></thead><tbody>${body || '<tr><td colspan="7" class="epNote">No draft rows yet.</td></tr>'}</tbody></table>
+      <div class="epDraftActions"><button type="button" id="epPreviewAdd" class="ecButton">Add row</button>${resetButton}${testBellButton}</div>`;
     el.querySelectorAll('select[data-field="sound"]').forEach((select) => {
       const index = Number(select.dataset.crow);
-      const rows = currentCustomRows();
       if (rows[index]) select.value = rows[index].sound || '';
     });
+  }
+
+  // Recompute one draft row's derived trigger and comparison cell in place, so
+  // typing in a time/label input does not lose focus (the comparison table below
+  // is re-rendered separately).
+  function updateDraftRowCells(index) {
+    const el = $('epPreviewCustom');
+    if (!el) return;
+    const row = currentDraftRows()[index];
+    if (!row) return;
+    const trigger = el.querySelector(`[data-trigger="${index}"]`);
+    if (trigger) trigger.innerHTML = draftTriggerHtml(row);
+    const cmp = el.querySelector(`[data-cmp="${index}"]`);
+    if (cmp) cmp.innerHTML = draftComparisonHtml(currentChoice(), row);
   }
 
   function previewRowsForChoice() {
@@ -778,7 +971,9 @@
       .map((entry) => ({ proposed: previewIdentity(entry?.proposed), observed: previewEventId(entry?.observed) }))
       .filter((entry) => entry.proposed && entry.observed);
     const observedIds = observed.map((item) => previewEventId(item?.evid));
-    const rows = currentCustomRows().map((row) => {
+    // An excluded row is kept in the editor for Restore, but it is omitted from the
+    // Custom proposal comparison entirely.
+    const rows = currentCustomRows().filter((row) => row.excluded !== true).map((row) => {
       const seconds = previewSeconds(row.time);
       const lead = previewApplyLead(seconds);
       return {
@@ -892,7 +1087,13 @@
     const expiredNote = previewEvidenceExpired()
       ? `<p class="epNote">${tag('Evidence expired', 'warn')} These rows are no longer current: the observation aged past its deadline while this preview stayed open. Reload to compare against current evidence.</p>`
       : '';
-    el.innerHTML = `${expiredNote}<table class="epPreviewTable"><thead><tr><th>Audible (ET)</th><th>Proposed trigger</th><th>Observed trigger</th><th>Sound</th><th>Δ (s)</th><th>Change</th></tr></thead><tbody>${body}</tbody></table>`;
+    // The Worker's comparison is kept as a labelled "Original source comparison"
+    // section, separate from the editable draft. For Custom it is the in-memory
+    // evidence-gated rule (there is no Worker comparison for operator rows).
+    const heading = currentChoice() === 'custom'
+      ? '<p class="epNote">Original source comparison — Custom (in-memory)</p>'
+      : `<p class="epNote">Original source comparison (as read for ${h(previewData.date)})</p>`;
+    el.innerHTML = `${heading}${expiredNote}<table class="epPreviewTable"><thead><tr><th>Audible (ET)</th><th>Proposed trigger</th><th>Observed trigger</th><th>Sound</th><th>Δ (s)</th><th>Change</th></tr></thead><tbody>${body}</tbody></table>`;
   }
 
 
@@ -956,7 +1157,7 @@
       <p class="epNote">Other bells on ${h(d.date)} (unchanged):</p>${others}`;
   }
 
-  function renderPreview() { renderPreviewSources(); renderCustomEditor(); renderPreviewTable(); renderDatedEvidence(); renderPreviewFlags(); }
+  function renderPreview() { renderPreviewSources(); renderDraftEditor(); renderPreviewTable(); renderDatedEvidence(); renderPreviewFlags(); }
 
   function startPreview() {
     if (previewStarted) return;
@@ -988,20 +1189,47 @@
       const target = event.target;
       const index = Number(target?.dataset?.crow);
       const field = target?.dataset?.field;
-      const rows = currentCustomRows();
+      const rows = currentDraftRows();
       if (!Number.isInteger(index) || !field || !rows[index]) return;
       rows[index][field] = field === 'sound' ? (target.value || null) : target.value;
+      // Any edit withholds the draft-row comparison (the seed no longer matches).
+      rows[index].edited = true;
+      updateDraftRowCells(index);
       renderPreviewTable(); renderPreviewFlags();
     });
     $('epPreviewCustom')?.addEventListener('click', (event) => {
       const target = event.target;
       if (target?.id === 'epPreviewAdd') {
-        const rows = currentCustomRows();
-        rows.push({ key: `custom:${Date.now()}:${rows.length}`, time: '08:00:00', label: '', sound: null });
+        const rows = currentDraftRows();
+        const id = `custom:${Date.now()}:${rows.length}`;
+        rows.push({ id, key: id, origin: currentChoice(), seedKey: null, seedTime: null, seedLabel: null,
+          time: '08:00:00', label: '', sound: null, edited: true, excluded: false, testBell: false });
         renderPreview(); return;
       }
+      // Add a Test Bell row manually to the current draft using an intended audible
+      // time in ET (the trigger is derived). Never seeded from observed data.
+      if (target?.id === 'epPreviewAddTestBell') {
+        const rows = currentDraftRows();
+        const id = `testbell:${Date.now()}:${rows.length}`;
+        rows.push({ id, key: id, origin: currentChoice(), seedKey: null, seedTime: null, seedLabel: null,
+          time: '', label: 'Test Bell', sound: null, edited: true, excluded: false, testBell: true });
+        renderPreview(); return;
+      }
+      if (target?.id === 'epPreviewReset') { resetDraftFromSource(); return; }
+      // Test Bell Exclude/Restore is strictly local to the (date, source) draft: it
+      // never creates a proposed removal and never alters the Phase 3C capture,
+      // event selection or hypothetical-skip request.
+      const testBellIndex = Number(target?.dataset?.testbell);
+      if (Number.isInteger(testBellIndex)) {
+        const rows = currentDraftRows();
+        if (rows[testBellIndex] && rows[testBellIndex].testBell) {
+          rows[testBellIndex].excluded = !rows[testBellIndex].excluded;
+          renderPreview();
+        }
+        return;
+      }
       const index = Number(target?.dataset?.crow);
-      const rows = currentCustomRows();
+      const rows = currentDraftRows();
       if (target?.dataset?.remove === '1' && Number.isInteger(index) && rows[index]) {
         rows.splice(index, 1);
         renderPreview();
