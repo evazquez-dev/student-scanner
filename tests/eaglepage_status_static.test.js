@@ -208,16 +208,57 @@ test('the Custom comparison pairs by exact Algo event ID, like the Worker', () =
   assert.doesNotMatch(js, /previewIdentity\(item\.name\)/);
 });
 
-test('the dashboard and rehearsal pages pin the Phase 3B asset version', () => {
-  // Both actual pages must request the Phase 3B build of the shared preview assets;
-  // a stale cache key would serve the pre-remediation JavaScript and CSS.
+test('the dashboard and rehearsal pages pin the current asset version', () => {
+  // Both actual pages must request the current build of the shared preview assets;
+  // a stale cache key would serve a pre-remediation JavaScript and CSS.
   const pages = ['admin/eaglepage_status.html', 'eaglepage_local/index.html'];
   for (const page of pages) {
     const html = read(page);
-    assert.match(html, /eaglepage_status\.js\?v=20261228-phase3b/, `${page} must pin the Phase 3B JavaScript`);
-    assert.match(html, /eaglepage_status\.css\?v=20261228-phase3b/, `${page} must pin the Phase 3B stylesheet`);
-    assert.doesNotMatch(html, /20261228-phase3a/, `${page} must not pin the stale Phase 3A JavaScript`);
+    assert.match(html, /eaglepage_status\.js\?v=20261229-phase3c/, `${page} must pin the Phase 3C JavaScript`);
+    assert.match(html, /eaglepage_status\.css\?v=20261229-phase3c/, `${page} must pin the Phase 3C stylesheet`);
+    assert.doesNotMatch(html, /20261228-phase3b/, `${page} must not pin the stale Phase 3B cache key`);
+    assert.doesNotMatch(html, /20261228-phase3a/, `${page} must not pin the stale Phase 3A cache key`);
     assert.doesNotMatch(html, /20261228-phase2a/, `${page} must not pin the stale Phase 2A cache key`);
   }
+});
+
+test('the dashboard renders the Phase 3C read-only dated before/after (preview only)', () => {
+  // The dated before/after is driven by an exact capture reference and an event id,
+  // and is labelled PREVIEW ONLY (nothing is written to the device or schedule).
+  const html = read('admin/eaglepage_status.html');
+  assert.match(html, /id="epPreviewCapture"/);
+  assert.match(html, /id="epPreviewEvent"/);
+  assert.match(html, /id="epPreviewDated"/);
+  const js = read('admin/eaglepage_status.js');
+  assert.match(js, /function renderDatedEvidence\(/);
+  // The dated panel is rendered by the shared preview renderer (and re-rendered on
+  // the tick when its evidence expires).
+  assert.match(js, /renderPreviewTable\(\); renderDatedEvidence\(\);/);
+  assert.match(js, /previewData\.dated_evidence/);
+  // The exact capture reference and the event id travel in the preview request.
+  assert.match(js, /query\.set\('capture', capture\)/);
+  assert.match(js, /query\.set\('event', targetEvent\)/);
+  // Preview-only labelling and the refusal labels (delayed KV, expired, wrong date,
+  // malformed, missing, duplicate, already-skipped) are all rendered.
+  assert.match(js, /Preview only — nothing is written/);
+  assert.match(js, /not_visible: 'Not yet visible — retry'/);
+  assert.match(js, /expired: 'Evidence expired'/);
+  assert.match(js, /wrong_date: 'Wrong date'/);
+  assert.match(js, /malformed: 'Evidence malformed'/);
+  assert.match(js, /missing: 'Event not scheduled'/);
+  assert.match(js, /duplicate: 'Duplicate event ID'/);
+  assert.match(js, /already_skipped: 'Already skipped'/);
+  assert.match(js, /not_future: 'Date is not in the future'/);
+  assert.match(read('admin/eaglepage_status.css'), /\.epPreviewDated/);
+  // The rehearsal page carries the same dated panel.
+  assert.match(read('eaglepage_local/index.html'), /id="epPreviewDated"/);
+  // The dated evidence expires on its own while the preview stays open (local aging
+  // of the response's expires_at, re-rendered on the tick with no click).
+  assert.match(js, /let previewDatedDeadline = null/);
+  assert.match(js, /const datedLifetimeMs = \(data\) =>/);
+  assert.match(js, /data\?\.dated_evidence\?\.expires_at/);
+  assert.match(js, /const previewDatedExpired = \(\) =>/);
+  assert.match(js, /previewDatedExpired\(\) && !previewDatedExpiredRendered/);
+  assert.match(js, /previewDatedDeadline = datedLifetime === null \? null : issuedAt \+ datedLifetime/);
 });
 

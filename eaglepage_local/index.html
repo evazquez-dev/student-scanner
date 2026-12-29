@@ -9,9 +9,9 @@
   <meta name="api-base" content="http://localhost:8787/">
   <title>EaglePAGE · Bell System (local rehearsal)</title>
   <link rel="stylesheet" href="../admin/eaglecast_status.css?v=20261223-theme-light">
-  <link rel="stylesheet" href="../admin/eaglepage_status.css?v=20261228-phase3b">
+  <link rel="stylesheet" href="../admin/eaglepage_status.css?v=20261229-phase3c">
   <script>(()=>{try{document.documentElement.dataset.theme=localStorage.getItem('ss_theme_v1')||((matchMedia('(prefers-color-scheme: light)').matches)?'light':'dark')}catch{}})();</script>
-  <script src="../admin/eaglepage_status.js?v=20261228-phase3b" defer></script>
+  <script src="../admin/eaglepage_status.js?v=20261229-phase3c" defer></script>
 </head>
 <body data-module="super_admin" data-local-rehearsal="1">
   <div class="ecShell">
@@ -49,6 +49,8 @@
         <h2>Schedule comparison preview</h2>
         <div class="epPreviewBar">
           <label class="epPreviewField"><span>Date</span><input type="date" id="epPreviewDate"></label>
+          <label class="epPreviewField"><span>Capture ref</span><input type="text" id="epPreviewCapture" placeholder="cap-YYYY-MM-DD-…" autocomplete="off"></label>
+          <label class="epPreviewField"><span>Event ID</span><input type="text" id="epPreviewEvent" placeholder="31" autocomplete="off"></label>
           <div class="epPreviewChoices" role="group" aria-label="Proposed source">
             <button type="button" class="ecButton epChoice" data-choice="eaglenest" aria-pressed="true">EagleNEST</button>
             <button type="button" class="ecButton epChoice" data-choice="powerschool" aria-pressed="false">PowerSchool</button>
@@ -60,6 +62,7 @@
         <div id="epPreviewSources" class="epPreviewSources"></div>
         <div id="epPreviewCustom" class="epPreviewCustom" hidden></div>
         <div id="epPreviewResult"></div>
+        <div id="epPreviewDated" class="epPreviewDated"></div>
         <div id="epPreviewFlags" class="epPreviewFlags"></div>
       </section>
     </main>

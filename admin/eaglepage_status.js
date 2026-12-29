@@ -440,6 +440,10 @@
     ? performance.now() : Date.now());
   let previewDeadline = null;         // monotonic deadline of the evidence on screen (null = not stated)
   let previewExpiredRendered = false; // the expired presentation is already on screen
+  // Phase 3C: the dated evidence's own deadline, aged locally the same way, so an
+  // OPEN dated before/after expires with no click (the response carries expires_at).
+  let previewDatedDeadline = null;
+  let previewDatedExpiredRendered = false;
 
   const previewLifetimeMs = (data) => {
     const deadline = Date.parse(data?.observed?.expires_at ?? '');
@@ -462,6 +466,16 @@
   const previewState = () => evidenceState(previewData, previewDeadline);
   const previewSelectable = () => previewState() === 'fresh';
   const previewEvidenceExpired = () => ['expired', 'stale'].includes(previewState());
+
+  // The dated evidence's remaining lifetime at response time (mirrors the observed
+  // block), so the OPEN dated before/after can expire locally with no interaction.
+  const datedLifetimeMs = (data) => {
+    const deadline = Date.parse(data?.dated_evidence?.expires_at ?? '');
+    const server = Date.parse(data?.server_time ?? '');
+    if (!Number.isFinite(deadline) || !Number.isFinite(server)) return null;
+    return Math.max(0, deadline - server);
+  };
+  const previewDatedExpired = () => Number.isFinite(previewDatedDeadline) && monotonicNow() >= previewDatedDeadline;
 
   // The removal keys a date may currently select: fresh, COMPLETE evidence with a
   // stated deadline that has not passed here (the Worker also withholds stale,
@@ -506,6 +520,12 @@
   // removal is no longer presented. Idempotent, so the render tick can call it.
   function previewTick() {
     if (!previewData) return;
+    // The dated before/after ages on the same tick: once its deadline passes, the
+    // panel is re-rendered as expired (no click needed).
+    if (previewDatedExpired() && !previewDatedExpiredRendered) {
+      previewDatedExpiredRendered = true;
+      renderDatedEvidence();
+    }
     if (!previewEvidenceExpired()) { previewExpiredRendered = false; return; }
     clearRemovalSelection();
     if (previewExpiredRendered) return;
@@ -581,6 +601,8 @@
     previewData = null;
     previewDeadline = null;
     previewExpiredRendered = false;
+    previewDatedDeadline = null;
+    previewDatedExpiredRendered = false;
     previewError = null;
     previewLoading = true;
     syncChoiceButtons();
@@ -606,6 +628,12 @@
     pruneExpiredSelection(draft);
     const query = new URLSearchParams({ date: requestDate });
     for (const key of draft.removals) query.append('remove', key);
+    // Phase 3C: the exact capture reference and the event id to project. The Worker
+    // reads the dated evidence by that reference (never the Today's bells cache).
+    const capture = ($('epPreviewCapture')?.value || '').trim();
+    if (capture) query.set('capture', capture);
+    const targetEvent = ($('epPreviewEvent')?.value || '').trim();
+    if (targetEvent) query.set('event', targetEvent);
     try {
       const data = await api(`/admin/eaglepage/schedule_preview?${query.toString()}`);
       if (token !== previewRequestSeq) return;   // superseded by a newer request
@@ -613,6 +641,9 @@
       const deadline = lifetime === null ? null : issuedAt + lifetime;
       previewData = data;
       previewDeadline = deadline;
+      const datedLifetime = datedLifetimeMs(data);
+      previewDatedDeadline = datedLifetime === null ? null : issuedAt + datedLifetime;
+      previewDatedExpiredRendered = previewDatedExpired();
       previewError = null;
       // Keep the deadline with this date's draft, so the selection can be
       // revalidated later even after another date has been open. A response that
@@ -878,7 +909,54 @@
       <p class="epNote">Notes</p><ul class="epList epPreviewFlagsList">${noteRows}</ul>`;
   }
 
-  function renderPreview() { renderPreviewSources(); renderCustomEditor(); renderPreviewTable(); renderPreviewFlags(); }
+  // Phase 3C — the read-only dated before/after. It is driven by the exact capture
+  // reference an operator supplies (from a supervised Ubuntu capture) and the event
+  // id to project. It is PREVIEW ONLY: the observed trigger is the device's own time
+  // for that date, and "after" is the hypothetical skip of that one event.
+  const DATED_STATE_LABELS = {
+    no_capture: 'No capture reference', not_visible: 'Not yet visible — retry',
+    expired: 'Evidence expired', malformed: 'Evidence malformed', wrong_date: 'Wrong date',
+    wrong_connector: 'Wrong connector', unavailable: 'Evidence unavailable',
+    missing: 'Event not scheduled', duplicate: 'Duplicate event ID',
+    already_skipped: 'Already skipped', no_target: 'No event selected',
+    not_future: 'Date is not in the future',
+  };
+  function renderDatedEvidence() {
+    const el = $('epPreviewDated');
+    if (!el) return;
+    if (previewLoading && !previewData) { el.innerHTML = ''; return; }
+    if (previewError) { el.innerHTML = ''; return; }
+    const d = previewData && previewData.dated_evidence;
+    if (!d) { el.innerHTML = ''; return; }
+    if (d.state === 'none') {
+      el.innerHTML = '<p class="epNote">Enter a capture reference (and an event ID) from a supervised Ubuntu capture to see the dated before/after. Read-only — nothing is written.</p>';
+      return;
+    }
+    // A dated panel that was open past its own deadline is presented as expired
+    // here (no click needed), so a stale before/after is never shown as current.
+    const locallyExpired = d.state === 'ok' && previewDatedExpired();
+    if (d.state !== 'ok' || locallyExpired) {
+      const label = locallyExpired ? 'Evidence expired' : (DATED_STATE_LABELS[d.state] || d.state);
+      const hint = locallyExpired ? ' The dated capture aged past its freshness deadline while this preview was open. Reload the preview for current evidence.' : '';
+      el.innerHTML = `<p class="epNote">${tag('Dated evidence — ' + label, 'warn')} ${h(d.reason || '')}${hint} No before/after projection is shown.</p>`;
+      return;
+    }
+    const others = Array.isArray(d.other_bells) && d.other_bells.length
+      ? `<ul class="epList epBellsList">${d.other_bells.map((r) => `<li><span class="epBellTime">${h(r.time)}</span> <span class="epBellName">${h(r.name || '')}</span> <span class="epBellName">· ${r.evid ? `event ID ${h(r.evid)}` : 'no event ID'}</span></li>`).join('')}</ul>`
+      : '<p class="epNote">No other bells on this date.</p>';
+    const eventName = d.before && d.before.name ? d.before.name : '—';
+    el.innerHTML = `<p class="epNote">${tag('Preview only — nothing is written', '')} Capture <code>${h(d.capture)}</code> observed ${h(nice(d.observed_at))}.</p>
+      <div class="epGrid">
+        ${stat('Date (ET)', h(d.date), `capture ${h(d.capture)}`)}
+        ${stat('Event', `#${h(d.event_id)}`, h(eventName))}
+        ${stat("Observed trigger (that date's read)", `<span class="epBellTime">${h(d.observed_trigger)}</span>`, 'before state')}
+        ${stat('If event ' + h(d.event_id) + ' is skipped', tag('Skipped', 'warn'), 'hypothetical — preview only')}
+      </div>
+      <p class="epNote">Before: event ${h(d.event_id)} scheduled at ${h(d.observed_trigger)}. After (hypothetical): event ${h(d.event_id)} skipped for ${h(d.date)} only; the recurring definition stays on Ubuntu and every other bell below is unchanged.</p>
+      <p class="epNote">Other bells on ${h(d.date)} (unchanged):</p>${others}`;
+  }
+
+  function renderPreview() { renderPreviewSources(); renderCustomEditor(); renderPreviewTable(); renderDatedEvidence(); renderPreviewFlags(); }
 
   function startPreview() {
     if (previewStarted) return;

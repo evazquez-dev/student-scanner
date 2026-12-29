@@ -30,4 +30,7 @@
 .epPreviewFlags { margin-top: 12px; }
 .epPreviewFlagsList { columns: 1; }
 .epPreviewCustom[hidden] { display: none; }
+/* EAGLEPAGE_PHASE3C — read-only dated before/after (preview only). */
+.epPreviewDated { margin-top: 12px; }
+.epPreviewDated code { font-size: 12px; opacity: .85; }
 @media (max-width: 640px) { .epList { columns: 1; } .epBellsList { columns: 1; } }
