@@ -6,6 +6,7 @@ const path = require('node:path');
 const ROOT = path.resolve(__dirname, '..', '..');
 const worker = fs.readFileSync(path.join(ROOT, 'cf-redcake/red-cake-77d5/src/worker.js'), 'utf8');
 const staffPull = fs.readFileSync(path.join(ROOT, 'cf-redcake/red-cake-77d5/src/durable-objects/student-location-staff-pull.js'), 'utf8');
+const reflectionHoldDO = fs.readFileSync(path.join(ROOT, 'cf-redcake/red-cake-77d5/src/durable-objects/student-location-reflection-hold.js'), 'utf8');
 const reflection = fs.readFileSync(path.join(ROOT, 'cf-redcake/red-cake-77d5/src/services/reflection-hold.js'), 'utf8');
 
 test('SAFETY: Staff Pull cannot overwrite a different staff owner', () => {
@@ -15,9 +16,8 @@ test('SAFETY: Staff Pull cannot overwrite a different staff owner', () => {
 });
 
 test('SAFETY: Staff Pull and Reflection Hold do not manufacture physical location evidence', () => {
-  const reflect = worker.slice(worker.indexOf('if (path === "/reflection_hold")'), worker.indexOf('if (path === "/update")'));
   assert.doesNotMatch(staffPull, /location_evidence_at:\s*whenISO/);
-  assert.doesNotMatch(reflect, /location_evidence_at:\s*whenISO/);
+  assert.doesNotMatch(reflectionHoldDO, /location_evidence_at:\s*whenISO/);
   assert.match(staffPull, /held_date: date/);
 });
 

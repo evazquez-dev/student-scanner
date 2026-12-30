@@ -14,6 +14,7 @@ const phonePassRoute = fs.readFileSync(path.join(root, 'cf-redcake/red-cake-77d5
 const phonePass = fs.readFileSync(path.join(root, 'cf-redcake/red-cake-77d5/src/services/phone-pass.js'), 'utf8');
 const reflectionRoute = fs.readFileSync(path.join(root, 'cf-redcake/red-cake-77d5/src/routes/reflection-hold.js'), 'utf8');
 const reflection = fs.readFileSync(path.join(root, 'cf-redcake/red-cake-77d5/src/services/reflection-hold.js'), 'utf8');
+const reflectionHoldDO = fs.readFileSync(path.join(root, 'cf-redcake/red-cake-77d5/src/durable-objects/student-location-reflection-hold.js'), 'utf8');
 
 // Shared operational state must be date/mode scoped. New movement workflows
 // depend on these helpers, so this is the central isolation boundary.
@@ -44,8 +45,8 @@ for (const route of ['confirm', 'update', 'release']) {
 }
 assert.match(reflection, /action: 'update'/);
 assert.match(reflection, /action: mode/);
-assert.match(worker, /obligation_source: action === "confirm" \? "after_school_reflection_hold" : "after_school_reflection_hold_update"/);
-assert.match(worker, /obligation_source: action === "cancel" \? "after_school_reflection_hold_cancel" : "after_school_reflection_hold_release"/);
+assert.match(reflectionHoldDO, /obligation_source: action === "confirm" \? "after_school_reflection_hold" : "after_school_reflection_hold_update"/);
+assert.match(reflectionHoldDO, /obligation_source: action === "cancel" \? "after_school_reflection_hold_cancel" : "after_school_reflection_hold_release"/);
 
 // After-school manual movement reuses the mode-scoped location and log stack.
 assert.match(worker, /path === "\/admin\/after_school\/toggle"/);

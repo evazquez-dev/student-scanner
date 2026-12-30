@@ -8,6 +8,7 @@ const read = (rel) => fs.readFileSync(path.join(ROOT, rel), 'utf8');
 
 const worker = read('cf-redcake/red-cake-77d5/src/worker.js');
 const staffPullDO = read('cf-redcake/red-cake-77d5/src/durable-objects/student-location-staff-pull.js');
+const reflectionHoldDO = read('cf-redcake/red-cake-77d5/src/durable-objects/student-location-reflection-hold.js');
 const staffPullRoute = read('cf-redcake/red-cake-77d5/src/routes/staff-pull.js');
 const reflectionService = read('cf-redcake/red-cake-77d5/src/services/reflection-hold.js');
 const reflectionRoute = read('cf-redcake/red-cake-77d5/src/routes/reflection-hold.js');
@@ -103,12 +104,10 @@ test('Reflection Hold ownership is independent of physical state date and physic
   const options = between(reflectionService, 'export async function buildReflectionHoldOptions', 'export async function previewReflectionHold');
   assert.doesNotMatch(options, /String\(state\.date \|\| ''\) !== date/);
 
-  // EAGLENEST_REFLECTION_STATIC_SCOPE_FIX_V1: only inspect the Reflection Hold DO branch.
-  const doBlock = between(worker, 'if (path === "/reflection_hold")', 'if (path === "/phone_free_pass_daily")');
-  assert.match(doBlock, /after_school_reflection_hold_active/);
-  assert.match(doBlock, /already_held/);
-  assert.match(doBlock, /not_owned_by_current_user/);
-  assert.doesNotMatch(doBlock, /^\s*updated_at:\s*whenISO/m);
+  assert.match(reflectionHoldDO, /after_school_reflection_hold_active/);
+  assert.match(reflectionHoldDO, /already_held/);
+  assert.match(reflectionHoldDO, /not_owned_by_current_user/);
+  assert.doesNotMatch(reflectionHoldDO, /^\s*updated_at:\s*whenISO/m);
 });
 
 test('after-school baseline reset respects Staff Pull, Reflection Hold, Regents Prep, and Late Arrival obligations', () => {
