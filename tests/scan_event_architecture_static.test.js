@@ -6,6 +6,7 @@ const path = require('node:path');
 const root = path.resolve(__dirname, '..', '..');
 const html = fs.readFileSync(path.join(root, 'student-scanner', 'index.html'), 'utf8');
 const worker = fs.readFileSync(path.join(root, 'cf-redcake', 'red-cake-77d5', 'src', 'worker.js'), 'utf8');
+const studentLocation = fs.readFileSync(path.join(root, 'cf-redcake', 'red-cake-77d5', 'src', 'durable-objects', 'student-location.js'), 'utf8');
 const doEvent = fs.readFileSync(path.join(root, 'cf-redcake', 'red-cake-77d5', 'src', 'durable-objects', 'student-location-scan-event.js'), 'utf8');
 const classSessionDO = fs.readFileSync(path.join(root, 'cf-redcake', 'red-cake-77d5', 'src', 'durable-objects', 'class-session.js'), 'utf8');
 const attendance = fs.readFileSync(path.join(root, 'cf-redcake', 'red-cake-77d5', 'src', 'durable-objects', 'attendance.js'), 'utf8');
@@ -51,7 +52,7 @@ test('accepted scans use a non-expiring IndexedDB journal before any network wor
 
 test('Worker is authoritative for scan interpretation and protects stale/duplicate state transitions', () => {
   assert.match(worker, /if \(action === "scan_event"\)/);
-  const dispatch = between(worker, 'if (path === "/scan_event")', 'if (path === "/staff_pull_cleanup")');
+  const dispatch = between(studentLocation, 'if (path === "/scan_event")', 'if (path === "/staff_pull_cleanup")');
   assert.match(dispatch, /if \(req\.method !== "POST"\).*status: 405/);
   assert.match(dispatch, /return handleStudentLocationScanEvent\(this, req, studentLocationScanEventDeps\)/);
   assert.match(doEvent, /scan_event_cache/);

@@ -4,6 +4,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const ROOT = path.resolve(__dirname, '..', '..');
 const worker = fs.readFileSync(path.join(ROOT, 'cf-redcake/red-cake-77d5/src/worker.js'), 'utf8');
+const studentLocation = fs.readFileSync(path.join(ROOT, 'cf-redcake/red-cake-77d5/src/durable-objects/student-location.js'), 'utf8');
 const scanEvent = fs.readFileSync(path.join(ROOT, 'cf-redcake/red-cake-77d5/src/durable-objects/student-location-scan-event.js'), 'utf8');
 const classSessionDO = fs.readFileSync(path.join(ROOT, 'cf-redcake/red-cake-77d5/src/durable-objects/class-session.js'), 'utf8');
 const staffPull = fs.readFileSync(path.join(ROOT, 'cf-redcake/red-cake-77d5/src/durable-objects/student-location-staff-pull.js'), 'utf8');
@@ -60,15 +61,15 @@ test('SAFETY: phone workflow separates sent-to-pickup from physical handoff', ()
   assert.match(phone, /location = sentByTeacher \? 'Hallway' : PHONE_LOCATION/);
   assert.match(phone, /PHONE_LOCATION/);
   assert.match(phone, /projectPhoneAwayEvidence/);
-  assert.match(worker, /if \(path === "\/phone_pass"\)/);
+  assert.match(studentLocation, /if \(path === "\/phone_pass"\)/);
 });
 
 
 test('SAFETY: LiveLocation uses a dedicated physical-evidence clock and rejects stale direct writers', () => {
   assert.match(worker, /function locationEvidenceTimestamp_/);
   assert.match(worker, /location_evidence_at/);
-  assert.match(worker, /superseded_by_at: currentEvidenceAt/);
-  assert.match(worker, /locationUpdateCarriesEvidence_/);
+  assert.match(studentLocation, /superseded_by_at: currentEvidenceAt/);
+  assert.match(studentLocation, /locationUpdateCarriesEvidence_/);
 });
 
 test('SAFETY: attendance history cannot backdate ClassSession physical state', () => {

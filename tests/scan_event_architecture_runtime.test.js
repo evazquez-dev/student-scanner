@@ -1388,3 +1388,216 @@ classSessionTest('ClassSession guarded mutations persist before logging and pres
   expectLog({ kind:'class_session_clear', ...metadata, previous:null, next:null, skipped:true, skipReason:'no_existing_record' });
   assert.deepEqual(operations, []);
 });
+
+studentLocationTest('StudentLocationDO loads only persisted student rows and protects office history from reset', async ({ StudentLocationDO }, t) => {
+  const row = { osis:'1', date:SCAN_DATE, zone:'class', loc:'101' };
+  const office = { id:'office-1' };
+  const state = mockState();
+  const { storage } = state;
+  await storage.put({ 's:1':row, 'office:config:office-1':office });
+  const list = t.mock.method(storage, 'list');
+  const deleteAll = t.mock.method(storage, 'deleteAll', async () => {
+    assert.deepEqual(obj.live, { '1':row });
+    storage.map.clear();
+  });
+  const obj = new StudentLocationDO(state, {});
+  const get = (pathname) => obj.fetch(new Request(`https://do${pathname}`));
+  assert.deepEqual(await (await get('/all')).json(), { '1':row });
+  assert.deepEqual(await (await get('/get?osis=%201%20')).json(), row);
+  assert.deepEqual(await (await get('/get?osis=2')).json(), { ok:true, found:false });
+  assert.equal((await get('/get')).status, 400);
+  assert.equal((await get('/clear_all')).status, 404);
+
+  const blocked = await doPost(obj, '/clear_all', {});
+  assert.equal(blocked.status, 409);
+  assert.deepEqual(blocked.json, { ok:false, error:'office_history_protected' });
+  assert.deepEqual(list.mock.calls.map(call => call.arguments), [
+    [{ prefix:'s:' }], [{ prefix:'office:config:', limit:1 }]
+  ]);
+  assert.equal(deleteAll.mock.callCount(), 0);
+  assert.deepEqual(await storage.get('office:config:office-1'), office);
+  assert.deepEqual(await (await get('/all')).json(), { '1':row });
+
+  await storage.delete('office:config:office-1');
+  assert.deepEqual((await doPost(obj, '/clear_all', {})).json, { ok:true, cleared:true });
+  assert.equal(deleteAll.mock.callCount(), 1);
+  assert.deepEqual(await (await get('/all')).json(), {});
+  assert.equal(await storage.get('s:1'), undefined);
+});
+
+studentLocationTest('StudentLocationDO resolves the office runtime on each request', async ({ StudentLocationDO }, t) => {
+  const { StudentLocationDO: legacyExport } = await import(workerUrl);
+  assert.equal(StudentLocationDO, legacyExport);
+  assert.equal(StudentLocationDO.name, 'StudentLocationDO');
+  const { obj } = await studentLocationFixture(StudentLocationDO);
+  const runtime = globalThis.__EAGLENEST_OFFICES_PHASE1__;
+  t.after(() => { globalThis.__EAGLENEST_OFFICES_PHASE1__ = runtime; });
+
+  globalThis.__EAGLENEST_OFFICES_PHASE1__ = undefined;
+  const unavailable = await doPost(obj, '/office_management', {});
+  assert.equal(unavailable.status, 503);
+  assert.deepEqual(unavailable.json, { ok:false, error:'office_runtime_unavailable' });
+
+  globalThis.__EAGLENEST_OFFICES_PHASE1__ = runtime;
+  const request = new Request('https://do/office_management');
+  const response = await obj.fetch(request);
+  assert.equal(response.status, 405);
+});
+
+studentLocationTest('StudentLocationDO orders rollover evidence and writes accepted bulk rows and office history in one put', async ({ StudentLocationDO }, t) => {
+  const yesterday = '2026-09-02';
+  const oldAt = `${yesterday}T19:00:00.000Z`;
+  const visit = { id:'visit-1', office_id:'office-1', date:yesterday, started_at:oldAt };
+  const old = {
+    date:yesterday, zone:'class', loc:'101', location_evidence_at:oldAt,
+    bathroom_visits:3, after_school_home_room:'101', after_school_home_room_key:'101',
+    after_school_home_set_at:oldAt
+  };
+  const officeRow = { ...old, osis:'2', zone:'office', loc:'office:office-1', office_visit:visit };
+  const { obj, storage, operations } = await studentLocationFixture(StudentLocationDO, {
+    seed: { 's:1':{ ...old, osis:'1' }, 's:2':officeRow }
+  });
+  await obj.ready;
+  const liveAtPut = [];
+  const put = storage.put;
+  t.mock.method(storage, 'put', async (...args) => {
+    liveAtPut.push(structuredClone(obj.live));
+    return put.call(storage, ...args);
+  });
+  const patch = { date:SCAN_DATE, zone:'hallway', loc:'hallway', updated_at:scanTime('15:10') };
+  const stale = { ...patch, updated_at:`${yesterday}T18:59:00.000Z` };
+  assert.deepEqual((await doPost(obj, '/update', { ...stale, osis:'1' })).json, {
+    ok:true, applied:false, superseded:true, superseded_by_at:oldAt, location_evidence_at:oldAt
+  });
+  assert.equal(operations.length, 0);
+  assert.deepEqual((await doPost(obj, '/update', { ...patch, osis:'1' })).json, {
+    ok:true, applied:true, location_evidence_at:patch.updated_at
+  });
+  assert.equal(liveAtPut[0]['1'].date, yesterday);
+
+  const bulk = await doPost(obj, '/bulk', { updates:[
+    { ...stale, osis:'2' },
+    { ...patch, osis:'2' },
+    { ...patch, osis:'2', updated_at:scanTime('15:09') },
+    { ...patch, osis:'3', bathroom_visits:2 }
+  ] });
+  assert.deepEqual(bulk.json, { ok:true, applied:2, superseded:2 });
+  assert.equal(operations.length, 2);
+  const [, writes, value] = operations[1];
+  assert.equal(value, undefined);
+  assert.deepEqual(Object.keys(writes).sort(), [
+    `office:end:${yesterday}:office-1:visit-1`, 's:2', 's:3'
+  ]);
+  assert.equal(writes[`office:end:${yesterday}:office-1:visit-1`].end_kind, 'day_rollover');
+  assert.equal(writes['s:2'].office_visit, null);
+  assert.equal(writes['s:3'].bathroom_visits, 2);
+  for (const osis of ['1', '2']) {
+    const saved = await storage.get(`s:${osis}`);
+    assert.equal(saved.date, SCAN_DATE);
+    assert.equal(saved.location_evidence_at, patch.updated_at);
+    assert.equal(saved.bathroom_visits, 0);
+    assert.equal(saved.after_school_home_room, null);
+    assert.equal(saved.after_school_home_room_key, null);
+    assert.equal(saved.after_school_home_set_at, null);
+  }
+  assert.deepEqual(liveAtPut[1]['2'], writes['s:2']);
+  assert.deepEqual(liveAtPut[1]['3'], writes['s:3']);
+});
+
+studentLocationTest('StudentLocationDO manually clears only the current bathroom observation', async ({ StudentLocationDO }) => {
+  const current = {
+    osis:'1', date:SCAN_DATE, zone:'bathroom', loc:'First Floor', student_name:'Student A',
+    updated_at:scanTime('15:30'), location_evidence_at:scanTime('15:30'), bathroom_gender:'F'
+  };
+  const { obj, read, operations } = await studentLocationFixture(StudentLocationDO, {
+    seed: { 's:1':current, 's:2':{ ...current, osis:'2', location_evidence_at:scanTime('16:01') } }
+  });
+  const pathname = '/bathroom/manual_clear';
+  const body = { osis:'1', location:'first   floor', expectedUpdatedAt:current.updated_at, device_id:'device-1' };
+  for (const [patch, error] of [
+    [{ location:'Other Floor' }, 'different_bathroom'],
+    [{ expectedUpdatedAt:scanTime('15:29') }, 'student_has_newer_activity'],
+    [{ osis:'2' }, 'student_has_newer_activity']
+  ]) {
+    const blocked = await doPost(obj, pathname, { ...body, ...patch });
+    assert.equal(blocked.status, 409);
+    assert.deepEqual(blocked.json, { ok:false, error });
+  }
+  assert.equal(operations.length, 0);
+  assert.deepEqual(await read(), current);
+
+  assert.deepEqual((await doPost(obj, pathname, body)).json, {
+    ok:true, applied:true, osis:'1', date:SCAN_DATE, whenISO:CLASS_SESSION_NOW,
+    from:'First Floor', name:'Student A'
+  });
+  const saved = await read();
+  assert.equal(saved.zone, 'hallway');
+  assert.equal(saved.bathroom_gender, null);
+  assert.equal(saved.bathroom_cleared_by_device_id, 'device-1');
+  assert.equal(saved.location_evidence_at, CLASS_SESSION_NOW);
+  assert.equal(saved.location_evidence_source, 'bathroom_manual_clear');
+  assert.equal(operations.length, 1);
+});
+
+studentLocationTest('StudentLocationDO cleanup closes stale Staff Pull without rewinding physical state', async ({ StudentLocationDO }) => {
+  const heldDate = '2026-09-02';
+  const stale = {
+    osis:'1', date:SCAN_DATE, zone:'class', loc:'101', location_evidence_at:scanTime('15:30'),
+    held_date:heldDate, held_by_email:'staff@example.org', obligation_source:'staff_pull',
+    staff_pull_intervals:[{ date:heldDate, start_at_iso:`${heldDate}T15:30:00.000Z` }]
+  };
+  const current = { ...stale, osis:'2', held_date:SCAN_DATE };
+  const { obj, read, operations } = await studentLocationFixture(StudentLocationDO, {
+    seed: { 's:1':stale, 's:2':current }
+  });
+  const cleanup = () => doPost(obj, '/staff_pull_cleanup', {});
+  const response = await cleanup();
+  assert.equal(response.json.date, SCAN_DATE);
+  assert.equal(response.json.recovered_count, 1);
+  assert.equal(response.json.recovered[0].osis, '1');
+  assert.equal(response.json.recovered[0].interval_recovered, true);
+  const saved = await read();
+  assert.equal(saved.held_by_email, null);
+  assert.equal(saved.loc, '101');
+  assert.equal(saved.location_evidence_at, stale.location_evidence_at);
+  assert.deepEqual(saved.staff_pull_intervals[0], {
+    ...stale.staff_pull_intervals[0], end_at_iso:CLASS_SESSION_NOW, release_by_email:'system',
+    release_source:'staff_pull_stale_recovery', recovery_reason:'day_rollover', recovered_at_iso:CLASS_SESSION_NOW
+  });
+  assert.deepEqual(await read('2'), current);
+  assert.deepEqual((await cleanup()).json, { ok:true, date:SCAN_DATE, recovered_count:0, recovered:[] });
+  assert.equal(operations.length, 1);
+});
+
+studentLocationTest('StudentLocationDO daily free Phone Pass list is replaced and read by NYC date', async ({ StudentLocationDO }, t) => {
+  const { obj, storage, operations } = await studentLocationFixture(StudentLocationDO);
+  const pathname = '/phone_free_pass_daily';
+  const read = async (search = '') => (await obj.fetch(new Request(`https://do${pathname}${search}`))).json();
+  const empty = { ok:true, date:SCAN_DATE, osis:[], updated_at:null, updated_by:null };
+
+  assert.deepEqual(await read(), empty);
+  assert.deepEqual((await doPost(obj, pathname, {
+    osis:[' 123457 ',123456,'123456','bad'], actor_email:' STAFF@EXAMPLE.ORG '
+  })).json, {
+    ok:true, v:1, date:SCAN_DATE, osis:['123456','123457'],
+    updated_at:CLASS_SESSION_NOW, updated_by:'staff@example.org', count:2
+  });
+  assert.deepEqual(await read(), {
+    ...empty, osis:['123456','123457'], updated_at:CLASS_SESSION_NOW, updated_by:'staff@example.org'
+  });
+  assert.deepEqual(await read('?date=2026-09-02'), { ...empty, date:'2026-09-02' });
+
+  const nextDayStart = '2026-09-04T04:00:00.000Z';
+  t.mock.timers.setTime(Date.parse(nextDayStart) - 1);
+  assert.deepEqual((await read()).osis, ['123456','123457']);
+  t.mock.timers.setTime(Date.parse(nextDayStart));
+  assert.deepEqual(await read(), { ...empty, date:'2026-09-04' });
+  assert.deepEqual((await read(`?date=${SCAN_DATE}`)).osis, ['123456','123457']);
+  await doPost(obj, pathname, { osis:['123458'] });
+  assert.deepEqual(await storage.get('phone_free_pass_daily_current'), {
+    v:1, date:'2026-09-04', osis:['123458'], updated_at:nextDayStart, updated_by:'unknown'
+  });
+  assert.deepEqual(await read(`?date=${SCAN_DATE}`), empty);
+  assert.equal((await obj.fetch(new Request(`https://do${pathname}`, { method:'PUT' }))).status, 405);
+  assert.equal(operations.length, 2);
+});

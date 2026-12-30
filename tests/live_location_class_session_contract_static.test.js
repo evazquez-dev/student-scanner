@@ -4,6 +4,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const ROOT = path.resolve(__dirname, '..', '..');
 const worker = fs.readFileSync(path.join(ROOT, 'cf-redcake/red-cake-77d5/src/worker.js'), 'utf8');
+const studentLocation = fs.readFileSync(path.join(ROOT, 'cf-redcake/red-cake-77d5/src/durable-objects/student-location.js'), 'utf8');
 const scanEvent = fs.readFileSync(path.join(ROOT, 'cf-redcake/red-cake-77d5/src/durable-objects/student-location-scan-event.js'), 'utf8');
 const classSessionDO = fs.readFileSync(path.join(ROOT, 'cf-redcake/red-cake-77d5/src/durable-objects/class-session.js'), 'utf8');
 const attendance = fs.readFileSync(path.join(ROOT, 'cf-redcake/red-cake-77d5/src/durable-objects/attendance.js'), 'utf8');
@@ -74,7 +75,7 @@ test('LiveLocation has one chronological physical-evidence clock across scanners
   assert.match(worker, /function locationEvidenceTimestamp_/);
   assert.match(worker, /location_evidence_at/);
   assert.match(worker, /location_evidence_source/);
-  assert.match(worker, /superseded_by_at: currentEvidenceAt/);
+  assert.match(studentLocation, /superseded_by_at: currentEvidenceAt/);
   assert.match(worker, /conservative migration barrier/);
 });
 

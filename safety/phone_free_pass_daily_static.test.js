@@ -9,7 +9,7 @@ const read = (rel) => fs.readFileSync(path.join(ROOT, rel), 'utf8');
 const service = read('cf-redcake/red-cake-77d5/src/services/phone-free-pass.js');
 const route = read('cf-redcake/red-cake-77d5/src/routes/phone-free-pass.js');
 const kiosk = read('cf-redcake/red-cake-77d5/src/services/phone-kiosk.js');
-const worker = read('cf-redcake/red-cake-77d5/src/worker.js');
+const studentLocation = read('cf-redcake/red-cake-77d5/src/durable-objects/student-location.js');
 const studentLocationPhonePass = read('cf-redcake/red-cake-77d5/src/durable-objects/student-location-phone-pass.js');
 const index = read('cf-redcake/red-cake-77d5/src/index.js');
 const nav = read('student-scanner/admin/nav.js');
@@ -20,7 +20,7 @@ const kioskUi = read('student-scanner/phone-kiosk/phone-kiosk.js');
 test('SAFETY: daily free-phone list is date-keyed and replaced as a whole', () => {
   assert.match(service, /\/phone_free_pass_daily/);
   assert.match(service, /phoneFreePassDate/);
-  assert.match(worker, /phone_free_pass_daily_current/);
+  assert.match(studentLocation, /phone_free_pass_daily_current/);
   assert.match(route, /\/admin\/phone_free_pass\/save/);
   assert.match(pageHtml, /id="saveBtn"[\s\S]*Save Today.?s List \(Replace\)/i);
   assert.match(page, /\/admin\/phone_free_pass\/save/);

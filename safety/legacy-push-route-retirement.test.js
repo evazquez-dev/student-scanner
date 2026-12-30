@@ -59,7 +59,7 @@ test('SAFETY: shared push delivery and incident notifications are retained', () 
   assert.match(route, /sendPushToEmail/);
   assert.match(incident, /sendPushCategoryToEmail/);
   assert.match(worker, /sendPushCategoryToEmail_/);
-  assert.match(worker, /var StudentLocationDO = class/);
+  assert.match(worker, /const StudentLocationDO = createStudentLocationDO\(/);
   assert.match(classSessionDO, /export class ClassSessionDO\b/);
   assert.match(worker, /var VisitorDeskDO = class/);
   assert.match(worker, /async scheduled\(/);

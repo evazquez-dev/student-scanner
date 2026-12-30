@@ -46,7 +46,7 @@ test('SAFETY: shared Worker runtime and legacy read-only incident config remain 
     'var INCIDENT_MAX_FILES = 5;', 'var INCIDENT_MAX_FILE_BYTES = 8 * 1024 * 1024;',
     'var INCIDENT_MAX_TOTAL_BYTES = 20 * 1024 * 1024;',
     'var INCIDENT_LOCATION_CATEGORIES = ', 'function sendPushCategoryToEmail_(',
-    'var StudentLocationDO = class', 'var VisitorDeskDO = class',
+    'const StudentLocationDO = createStudentLocationDO(', 'var VisitorDeskDO = class',
     'async scheduled(event, env, ctx)',
     'if (path === "/admin/incident/config")', 'if (path === "/admin/behavior/menu")',
     'if (path === "/admin/staff_pull/pull")'

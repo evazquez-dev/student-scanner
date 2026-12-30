@@ -45,7 +45,7 @@ test('SAFETY: shared state, incident config, and scheduled Worker behavior survi
   for (const symbol of [
     '__EAGLENEST_FIDELITY_D1_V2__',
     'var FidelityEventBufferDO = class',
-    'var StudentLocationDO = class',
+    'const StudentLocationDO = createStudentLocationDO(',
     'var VisitorDeskDO = class',
     'async scheduled(event, env, ctx)',
     'if (path === "/admin/incident/config")',
