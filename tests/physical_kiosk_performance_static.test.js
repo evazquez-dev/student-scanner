@@ -5,6 +5,7 @@ const path = require('node:path');
 
 const root = path.resolve(__dirname, '..', '..');
 const worker = fs.readFileSync(path.join(root, 'cf-redcake', 'red-cake-77d5', 'src', 'worker.js'), 'utf8');
+const scanLog = fs.readFileSync(path.join(root, 'cf-redcake', 'red-cake-77d5', 'src', 'services', 'scan-log.js'), 'utf8');
 const handler = fs.readFileSync(path.join(root, 'cf-redcake', 'red-cake-77d5', 'src', 'routes', 'authoritative-scan-event.js'), 'utf8');
 const classSessionDO = fs.readFileSync(path.join(root, 'cf-redcake', 'red-cake-77d5', 'src', 'durable-objects', 'class-session.js'), 'utf8');
 const html = fs.readFileSync(path.join(root, 'student-scanner', 'index.html'), 'utf8');
@@ -60,7 +61,7 @@ test('authoritative class scans do not re-read/rewrite ClassSession and post-sta
 });
 
 test('confirmed logging keeps durable acknowledgement on the critical path but defers enrichment to LogBuffer flush', () => {
-  const enqueue = between(worker, 'async function enqueueLogRowConfirmed_', '__name(enqueueLogRowConfirmed_');
+  const enqueue = between(scanLog, 'async function enqueueLogRowConfirmed_', 'return { enrichLogPayload_');
   assert.match(enqueue, /deferEnrichment = false/);
   assert.match(enqueue, /if \(!deferEnrichment \|\| isPracticeMode_\(env\)\)/);
 

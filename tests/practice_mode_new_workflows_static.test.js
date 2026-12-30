@@ -4,6 +4,7 @@ const path = require('node:path');
 
 const root = path.resolve(__dirname, '..', '..');
 const worker = fs.readFileSync(path.join(root, 'cf-redcake/red-cake-77d5/src/worker.js'), 'utf8');
+const scanLog = fs.readFileSync(path.join(root, 'cf-redcake/red-cake-77d5/src/services/scan-log.js'), 'utf8');
 const classSessionDO = fs.readFileSync(path.join(root, 'cf-redcake/red-cake-77d5/src/durable-objects/class-session.js'), 'utf8');
 const staffPullDO = fs.readFileSync(path.join(root, 'cf-redcake/red-cake-77d5/src/durable-objects/student-location-staff-pull.js'), 'utf8');
 const afterSchoolRoomAttendance = fs.readFileSync(path.join(root, 'cf-redcake/red-cake-77d5/src/routes/after-school-room-attendance.js'), 'utf8');
@@ -24,8 +25,8 @@ assert.match(worker, /function operationalKvKey_\(env, liveKey, date = ""\)/);
 assert.match(worker, /async function sendLocationToDO\(env, state\)/);
 assert.match(worker, /env\.STUDENT_LOC\.idFromName\(operationalDoName_\(env, "GLOBAL"\)\)/);
 assert.match(worker, /async function _getLiveLocationsFromDO\(env\)/);
-assert.match(worker, /async function enqueueLogRow\(env, ctx, row\)/);
-assert.match(worker, /env\.LOG_BUFFER\.idFromName\(operationalDoName_\(env, `LOG:\$\{dateKey\}`, dateKey\)\)/);
+assert.match(scanLog, /async function enqueueLogRow\(env, ctx, row\)/);
+assert.match(scanLog, /env\.LOG_BUFFER\.idFromName\(operationalDoName_\(env, `LOG:\$\{dateKey\}`, dateKey\)\)/);
 
 // Dreamer of the Week is now modular. Its operational selections, cycles,
 // history, archives, and audits must all use the same Practice namespace.
