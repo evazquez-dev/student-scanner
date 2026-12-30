@@ -12,6 +12,15 @@ function loadWorker(){
   return workerModPromise;
 }
 
+const CLASS_SESSION_NOW = '2026-09-03T16:00:00.000Z';
+function classSessionTest(name, run) {
+  test(name, async (t) => {
+    t.mock.timers.enable({ apis: ['Date'], now: Date.parse(CLASS_SESSION_NOW) });
+    const { ClassSessionDO } = await import(indexUrl);
+    await run(ClassSessionDO, t);
+  });
+}
+
 class MockStorage {
   constructor(){ this.map = new Map(); }
   async get(key){ return this.map.get(key); }
@@ -31,6 +40,18 @@ class MockStorage {
 function mockState(){
   const storage = new MockStorage();
   return { storage, blockConcurrencyWhile: async fn => await fn() };
+}
+function trackedClassSessionState() {
+  const state = mockState();
+  const operations = [];
+  const { storage } = state;
+  const { get, put } = storage;
+  storage.get = async (key) => structuredClone(await get.call(storage, key));
+  storage.put = async (key, value) => {
+    await put.call(storage, key, structuredClone(value));
+    operations.push(['put', key, structuredClone(value)]);
+  };
+  return { state, operations };
 }
 async function doPost(obj, pathname, body){
   const r = await obj.fetch(new Request(`https://do${pathname}`, {
@@ -82,9 +103,8 @@ test('AttendanceDO lets recovered earlier Present evidence repair Late and never
   assert.equal(rec.scanCodeLetter, 'P');
 });
 
-test('ClassSessionDO makes the second class scan a two-step event and finalizes the same ID with a reason', async () => {
-  const { ClassSessionDO } = await loadWorker();
-  const state = mockState();
+classSessionTest('ClassSessionDO makes the second class scan a two-step event and finalizes the same ID with a reason', async (ClassSessionDO) => {
+  const { state, operations } = trackedClassSessionState();
   const obj = new ClassSessionDO(state, {});
 
   const first = await doPost(obj, '/scan_event', { osis:'1', event_id:'class-1', whenISO:'2026-09-01T14:00:00.000Z' });
@@ -99,12 +119,27 @@ test('ClassSessionDO makes the second class scan a two-step event and finalizes 
 
   const duplicate = await doPost(obj, '/scan_event', { osis:'1', event_id:'class-2', whenISO:'2026-09-01T14:05:00.000Z', reason:'Bathroom' });
   assert.equal(duplicate.json.duplicate, true);
-  assert.equal(duplicate.json.result.action, 'class_out');
+  assert.deepEqual(duplicate.json.result, final.json.result);
+  assert.equal(operations.length, 3);
+  assert.deepEqual(operations[1][2].students['1'].scanEventCache.map(row => row.id), ['class-1']);
+  assert.equal(operations[1][2].students['1'].pendingScanPrompt.event_id, 'class-2');
+  const finalized = operations[2][2].students['1'];
+  assert.equal(finalized.pendingScanPrompt, undefined);
+  assert.deepEqual(finalized.scanEventCache.map(row => row.id), ['class-1', 'class-2']);
+
+  const older = await doPost(obj, '/scan_event', { osis:'1', event_id:'older', whenISO:'2026-09-01T14:02:00.000Z' });
+  assert.deepEqual(older.json, { ok:true, result:{
+    action:'class_superseded', superseded:true, state_applied:false, label:'SYNCED',
+    detail:'Older class scan preserved; live class state unchanged'
+  } });
+  assert.equal(operations.length, 4);
+  assert.deepEqual(operations[3][2].students['1'].out, finalized.out);
+  assert.deepEqual(operations[3][2].students['1'].scanEventCache.map(row => row.id), ['class-1', 'class-2', 'older']);
 });
 
 
-test('wrong-room OUT before first arrival is cleared by the first correct-room scan and cannot remain derived OUT from the bell', async () => {
-  const { ClassSessionDO, effectiveClassSessionOut_ } = await loadWorker();
+classSessionTest('wrong-room OUT before first arrival is cleared by the first correct-room scan and cannot remain derived OUT from the bell', async (ClassSessionDO) => {
+  const { effectiveClassSessionOut_ } = await loadWorker();
   const state = mockState();
   const obj = new ClassSessionDO(state, {});
 
@@ -443,12 +478,12 @@ test('Bathroom state self-heals when a newer physical scan is at a different bat
   assert.equal(saved.bathroom_visits, 2);
 });
 
-test('ClassSession read repairs legacy expected-room evidence that was missing firstInISO', async () => {
-  const { ClassSessionDO, effectiveClassSessionOut_ } = await loadWorker();
-  const state = mockState();
+classSessionTest('ClassSession read repairs legacy expected-room evidence that was missing firstInISO', async (ClassSessionDO) => {
+  const { effectiveClassSessionOut_ } = await loadWorker();
+  const { state, operations } = trackedClassSessionState();
   await state.storage.put('state', {
     v:1,
-    updatedAtISO:new Date().toISOString(),
+    updatedAtISO:'2026-09-03T15:00:00.000Z',
     students:{
       juliet:{
         osis:'juliet',
@@ -472,10 +507,14 @@ test('ClassSession read repairs legacy expected-room evidence that was missing f
 
   const persisted = await state.storage.get('state');
   assert.equal(persisted.students.juliet.firstInISO, '2026-09-03T14:06:37.000Z');
+  assert.deepEqual(operations.slice(1), [['put', 'state', persisted]]);
+  assert.deepEqual(body, { ok:true, ...persisted });
+  assert.equal(persisted.updatedAtISO, CLASS_SESSION_NOW);
+  await obj.fetch(new Request('https://do/state'));
+  assert.equal(operations.length, 2);
 });
 
-test('ClassSession OUT clock starts once and later away evidence does not reset it', async () => {
-  const { ClassSessionDO } = await loadWorker();
+classSessionTest('ClassSession OUT clock starts once and later away evidence does not reset it', async (ClassSessionDO) => {
   const state = mockState();
   const obj = new ClassSessionDO(state, {});
   await doPost(obj, '/mark_first_in', { osis:'3', whenISO:'2026-09-01T14:05:00.000Z', source:'classroom' });
@@ -536,8 +575,7 @@ test('LiveLocation physical evidence ordering survives newer Staff Pull metadata
   assert.equal(saved.location_evidence_at, '2026-09-01T15:11:00.000Z');
 });
 
-test('ClassSession observation chronology rejects backdated attendance time but accepts the later real staff observation', async () => {
-  const { ClassSessionDO } = await loadWorker();
+classSessionTest('ClassSession observation chronology rejects backdated attendance time but accepts the later real staff observation', async (ClassSessionDO) => {
   const state = mockState();
   const obj = new ClassSessionDO(state, {});
 
@@ -577,8 +615,7 @@ test('ClassSession observation chronology rejects backdated attendance time but 
   assert.equal(raw.students['6'].firstInISO, '2026-09-01T14:25:00.000Z');
 });
 
-test('ClassSession teacher toggle fails closed without first-in and stale toggles cannot reverse newer evidence', async () => {
-  const { ClassSessionDO } = await loadWorker();
+classSessionTest('ClassSession teacher toggle fails closed without first-in and stale toggles cannot reverse newer evidence', async (ClassSessionDO) => {
   const state = mockState();
   const obj = new ClassSessionDO(state, {});
 
@@ -634,8 +671,7 @@ test('effective ClassSession state derives scheduled OUT from bell but not after
   assert.equal(afterSchoolMissing.derived, false);
 });
 
-test('Staff Pull keeps one ClassSession OUT clock through release until positive room-return evidence', async () => {
-  const { ClassSessionDO } = await loadWorker();
+classSessionTest('Staff Pull keeps one ClassSession OUT clock through release until positive room-return evidence', async (ClassSessionDO) => {
   const state = mockState();
   const obj = new ClassSessionDO(state, {});
 
@@ -780,8 +816,7 @@ test('after-school classroom home is atomically first-write-wins across kiosk ro
   assert.equal(saved.loc, '101');
 });
 
-test('ClassSession cancel finalizes the same second-scan event without creating OUT state', async () => {
-  const { ClassSessionDO } = await loadWorker();
+classSessionTest('ClassSession cancel finalizes the same second-scan event without creating OUT state', async (ClassSessionDO) => {
   const state = mockState();
   const obj = new ClassSessionDO(state, {});
 
@@ -811,8 +846,7 @@ test('ClassSession cancel finalizes the same second-scan event without creating 
 });
 
 
-test('ClassSession physical_evidence atomically derives scheduled OUT from the bell and returns IN on positive room evidence', async () => {
-  const { ClassSessionDO } = await loadWorker();
+classSessionTest('ClassSession physical_evidence atomically derives scheduled OUT from the bell and returns IN on positive room evidence', async (ClassSessionDO) => {
   const state = mockState();
   const obj = new ClassSessionDO(state, {});
 
@@ -840,8 +874,7 @@ test('ClassSession physical_evidence atomically derives scheduled OUT from the b
   assert.equal(r.json.firstInISO, '2026-09-02T14:12:00.000Z');
 });
 
-test('ClassSession physical_evidence preserves the first OUT clock and delayed positive evidence can improve firstIn without rewinding current state', async () => {
-  const { ClassSessionDO } = await loadWorker();
+classSessionTest('ClassSession physical_evidence preserves the first OUT clock and delayed positive evidence can improve firstIn without rewinding current state', async (ClassSessionDO) => {
   const state = mockState();
   const obj = new ClassSessionDO(state, {});
 
@@ -889,8 +922,7 @@ test('ClassSession physical_evidence preserves the first OUT clock and delayed p
   assert.equal(raw.students['perf-phys-2'].lastEventISO, '2026-09-02T14:25:00.000Z');
 });
 
-test('after-school physical_evidence does not manufacture OUT before a home first-IN exists', async () => {
-  const { ClassSessionDO } = await loadWorker();
+classSessionTest('after-school physical_evidence does not manufacture OUT before a home first-IN exists', async (ClassSessionDO) => {
   const state = mockState();
   const obj = new ClassSessionDO(state, {});
 
@@ -926,4 +958,164 @@ test('after-school physical_evidence does not manufacture OUT before a home firs
   });
   assert.equal(r.json.isOut, true);
   assert.equal(r.json.outSinceISO, '2026-09-02T19:05:00.000Z');
+});
+
+classSessionTest('ClassSession expires stored state only after 18 hours, before any legacy repair', async (ClassSessionDO) => {
+  const { state, operations } = trackedClassSessionState();
+  const obj = new ClassSessionDO(state, {});
+  const previous = {
+    v:1,
+    updatedAtISO:'2026-09-02T22:00:00.000Z',
+    students:{ '1':{ osis:'1', out:{ isOut:true } } }
+  };
+  await state.storage.put('state', previous);
+  let response = await obj.fetch(new Request('https://do/state'));
+  assert.deepEqual(await response.json(), { ok:true, ...previous });
+  assert.equal(operations.length, 1);
+
+  previous.updatedAtISO = '2026-09-02T21:59:59.999Z';
+  previous.students['1'].lastExpectedPhysicalEvidenceISO = '2026-09-02T21:55:00.000Z';
+  await state.storage.put('state', previous);
+  response = await obj.fetch(new Request('https://do/state'));
+  assert.equal(response.status, 200);
+  const fresh = { v:1, students:{}, updatedAtISO:CLASS_SESSION_NOW, resetFromISO:previous.updatedAtISO };
+  assert.deepEqual(await response.json(), { ok:true, ...fresh });
+  assert.deepEqual(operations.slice(2), [['put', 'state', fresh]]);
+});
+
+classSessionTest('ClassSession distinguishes cafeteria scans, classroom scans, and ordered physical returns for away intervals', async (ClassSessionDO) => {
+  const { state, operations } = trackedClassSessionState();
+  const obj = new ClassSessionDO(state, {});
+  const osis = '1';
+  const bell = '2026-09-03T14:00:00.000Z';
+  const started = '2026-09-03T14:10:00.000Z';
+  const cafeteria = '2026-09-03T14:15:00.000Z';
+  const classroom = '2026-09-03T14:20:00.000Z';
+  const returned = '2026-09-03T14:25:00.000Z';
+  const laterFirstIn = '2026-09-03T14:05:00.000Z';
+  const read = async () => (await state.storage.get('state')).students[osis];
+
+  await doPost(obj, '/mark_first_in', { osis, whenISO:laterFirstIn, source:'test_fixture' });
+  for (const route of ['/staff_pull_event', '/phone_pass_event']) {
+    const response = await doPost(obj, route, { osis, action:'start', whenISO:started, periodStartISO:bell, phase:'active' });
+    assert.equal(response.status, 200);
+    assert.equal(response.json.isOut, true);
+    assert.equal(response.json.interval_open, true);
+  }
+
+  const before = await read();
+  const stale = await doPost(obj, '/physical_evidence', { osis, expected:true, whenISO:bell });
+  assert.deepEqual(stale.json, {
+    ok:true, osis, superseded:true, firstInISO:bell, first_in_improved:true, isOut:true, outSinceISO:started
+  });
+  const after = await read();
+  assert.deepEqual(after, { ...before, firstInISO:bell, firstInSource:'scan_evidence' });
+  const writeCount = operations.length;
+  const staleAway = await doPost(obj, '/physical_evidence', { osis, expected:false, whenISO:laterFirstIn });
+  assert.equal(staleAway.json.superseded, true);
+  assert.equal(staleAway.json.first_in_improved, false);
+  assert.equal(operations.length, writeCount);
+
+  const caf = await doPost(obj, '/scan_event', { osis, event_id:'caf', caf_lunch:true, whenISO:cafeteria });
+  assert.equal(caf.json.result.action, 'class_back');
+  let record = await read();
+  assert.equal(record.staffPullIntervals[0].end_at_iso, '');
+  assert.equal(record.phonePassIntervals[0].end_at_iso, '');
+
+  const room = await doPost(obj, '/scan_event', { osis, event_id:'room', allow_repeat:true, whenISO:classroom });
+  assert.equal(room.json.result.action, 'class_repeat');
+  record = await read();
+  assert.deepEqual(record.staffPullIntervals[0], {
+    ...before.staffPullIntervals[0], end_at_iso:classroom,
+    release_source:'staff_pull_class_scan_auto_release', release_reason:'physical_classroom_scan', release_byEmail:'system'
+  });
+  assert.equal(record.phonePassIntervals[0].end_at_iso, '');
+
+  await doPost(obj, '/staff_pull_event', { osis, action:'start', whenISO:classroom, phase:'active' });
+  const evidence = await doPost(obj, '/physical_evidence', { osis, expected:true, whenISO:returned });
+  assert.deepEqual(evidence.json, { ok:true, osis, firstInISO:bell, first_in_improved:false, isOut:false, outSinceISO:null });
+  record = await read();
+  for (const interval of [record.staffPullIntervals[1], record.phonePassIntervals[0]]) {
+    assert.equal(interval.end_at_iso, returned);
+    assert.equal(interval.release_source, 'scan_evidence');
+    assert.equal(interval.release_reason, 'physical_location_evidence');
+    assert.equal(interval.release_byEmail, '');
+  }
+  assert.equal(record.lastEventISO, returned);
+});
+
+classSessionTest('ClassSession guarded mutations persist before logging and preserve restore and clear payloads', async (ClassSessionDO, t) => {
+  const { state, operations } = trackedClassSessionState();
+  const obj = new ClassSessionDO(state, {});
+  const osis = '1';
+  const other = '2';
+  const firstIn = '2026-09-03T14:00:00.000Z';
+  const outSince = '2026-09-03T14:10:00.000Z';
+  const observed = '2026-09-03T14:12:00.000Z';
+  const whenISO = '2026-09-03T14:20:00.000Z';
+  const byEmail = 'fixture@example.test';
+  const before = { osis, firstInISO:firstIn, lastEventISO:firstIn, out:{ isOut:false } };
+  await state.storage.put('state', { v:1, students:{ [osis]:before }, updatedAtISO:firstIn });
+  operations.length = 0;
+  t.mock.method(console, 'log', (tag, payload) => operations.push(['log', tag, JSON.parse(payload)]));
+
+  async function post(route, body, status, json) {
+    const response = await doPost(obj, route, body);
+    assert.equal(response.status, status);
+    assert.deepEqual(response.json, json);
+  }
+  function expectLog(expected) {
+    assert.deepEqual(operations.shift(), ['log', '[outin_mutation]', expected]);
+  }
+  async function expectWrite(students) {
+    const expected = { v:1, students, updatedAtISO:CLASS_SESSION_NOW };
+    assert.deepEqual(operations.shift(), ['put', 'state', expected]);
+    assert.deepEqual(await state.storage.get('state'), expected);
+  }
+
+  const source = 'test_set';
+  const reason = 'Bathroom';
+  const emptyOut = { isOut:false, outSinceISO:null, reason:'', source:'', byEmail:'' };
+  const out = { isOut:true, outSinceISO:outSince, reason, source, byEmail };
+  const afterSet = { ...before, out, lastEventISO:observed, staffPullIntervals:[] };
+  await post('/set', { osis, whenISO:observed, outSinceISO:outSince, isOut:true, source, reason, byEmail, guardOrder:true },
+    200, { ok:true, osis, isOut:true, outSinceISO:outSince });
+  await expectWrite({ [osis]:afterSet });
+  expectLog({ kind:'class_session_set', osis, whenISO:observed, requestedIsOut:true, source, reason, byEmail, previous:emptyOut, next:out });
+  for (const route of ['/set', '/toggle']) {
+    await post(route, { osis, whenISO:outSince, isOut:false, guardOrder:true },
+      200, { ok:true, osis, superseded:true, isOut:true, outSinceISO:outSince });
+  }
+  await post('/toggle', { osis:other, whenISO }, 409, { ok:false, error:'no_first_in', osis:other });
+  assert.deepEqual(operations, []);
+
+  const flush = { whenISO, isOut:true, reason:'period_flush_no_scan', source:'period_end_flush', byEmail };
+  await post('/bulk_set', { updates:[{ osis, ...flush }, { osis:other, ...flush }, {}] },
+    200, { ok:true, applied:1, skipped:1 });
+  const flushLog = { kind:'class_session_bulk_set', whenISO, requestedIsOut:true, source:flush.source, reason:flush.reason, byEmail };
+  const otherOut = { isOut:true, outSinceISO:whenISO, reason:flush.reason, source:flush.source, byEmail };
+  const otherRecord = { osis:other, out:otherOut, lastEventISO:whenISO };
+  await expectWrite({ [osis]:afterSet, [other]:otherRecord });
+  expectLog({ ...flushLog, osis, skipped:true, skipReason:'period_flush_blocked_by_first_in', previous:out });
+  expectLog({ ...flushLog, osis:other, skipped:false, previous:emptyOut, next:otherOut });
+
+  const metadata = { osis, whenISO, source:'test_staff', byEmail };
+  const afterToggle = { ...afterSet, lastEventISO:whenISO, out:{ isOut:false, source:metadata.source, byEmail } };
+  await post('/toggle', metadata, 200, { ok:true, osis, isOut:false, outSinceISO:null });
+  await expectWrite({ [osis]:afterToggle, [other]:otherRecord });
+  expectLog({ kind:'class_session_toggle', ...metadata, previous:out, next:{ ...emptyOut, source:metadata.source, byEmail } });
+
+  await post('/restore', { ...metadata, rec:{ ...before, osis:'ignored' } }, 200, { ok:true, osis, restored:true, cleared:false });
+  await expectWrite({ [osis]:before, [other]:otherRecord });
+  expectLog({ kind:'class_session_restore', ...metadata, previous:afterToggle, next:before });
+  await post('/restore', { ...metadata, osis:other, rec:null }, 200, { ok:true, osis:other, restored:false, cleared:true });
+  await expectWrite({ [osis]:before });
+  expectLog({ kind:'class_session_restore', ...metadata, osis:other, previous:otherRecord, next:null });
+
+  await post('/clear', metadata, 200, { ok:true, osis, cleared:true });
+  await expectWrite({});
+  expectLog({ kind:'class_session_clear', ...metadata, previous:before, next:null });
+  await post('/clear', metadata, 200, { ok:true, osis, cleared:false, skipped:true });
+  expectLog({ kind:'class_session_clear', ...metadata, previous:null, next:null, skipped:true, skipReason:'no_existing_record' });
+  assert.deepEqual(operations, []);
 });

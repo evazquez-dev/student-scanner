@@ -5,6 +5,7 @@ const path = require('node:path');
 
 const root = path.resolve(__dirname, '..', '..');
 const worker = fs.readFileSync(path.join(root, 'cf-redcake', 'red-cake-77d5', 'src', 'worker.js'), 'utf8');
+const classSessionDO = fs.readFileSync(path.join(root, 'cf-redcake', 'red-cake-77d5', 'src', 'durable-objects', 'class-session.js'), 'utf8');
 const html = fs.readFileSync(path.join(root, 'student-scanner', 'index.html'), 'utf8');
 
 function between(src, start, end) {
@@ -100,7 +101,7 @@ test('non-class physical projection uses one ClassSession physical_evidence call
   assert.doesNotMatch(projection, /classSessionMarkFirstIn/);
   assert.doesNotMatch(projection, /classSessionSetOutIn/);
 
-  const doBlock = between(worker, 'if (path === "/physical_evidence"', 'if (path === "/set"');
+  const doBlock = between(classSessionDO, 'if (path === "/physical_evidence"', 'if (path === "/set"');
   assert.match(doBlock, /defaultOutSinceISO/);
   assert.match(doBlock, /awayRequiresFirstIn/);
   assert.match(doBlock, /first_in_improved/);

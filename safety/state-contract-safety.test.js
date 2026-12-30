@@ -4,6 +4,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const ROOT = path.resolve(__dirname, '..', '..');
 const worker = fs.readFileSync(path.join(ROOT, 'cf-redcake/red-cake-77d5/src/worker.js'), 'utf8');
+const classSessionDO = fs.readFileSync(path.join(ROOT, 'cf-redcake/red-cake-77d5/src/durable-objects/class-session.js'), 'utf8');
 const staffPull = fs.readFileSync(path.join(ROOT, 'cf-redcake/red-cake-77d5/src/durable-objects/student-location-staff-pull.js'), 'utf8');
 const teacherClassSession = fs.readFileSync(path.join(ROOT, 'cf-redcake/red-cake-77d5/src/routes/teacher-class-session.js'), 'utf8');
 const afterSchoolRoomAttendance = fs.readFileSync(path.join(ROOT, 'cf-redcake/red-cake-77d5/src/routes/after-school-room-attendance.js'), 'utf8');
@@ -76,7 +77,7 @@ test('SAFETY: attendance history cannot backdate ClassSession physical state', (
 });
 
 test('SAFETY: ClassSession toggle enforces first-in inside the Durable Object', () => {
-  assert.match(worker, /if \(!rec\.firstInISO\) return jsonResponse\(\{ ok: false, error: "no_first_in", osis \}, 409\)/);
+  assert.match(classSessionDO, /if \(!rec\.firstInISO\) return jsonResponse\(\{ ok: false, error: "no_first_in", osis \}, 409\)/);
   assert.match(teacherClassSession, /if \(data\.superseded\) return adminJson\(req, data, 200\)/);
 });
 

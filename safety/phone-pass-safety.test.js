@@ -8,6 +8,7 @@ const index = fs.readFileSync(path.join(ROOT, 'cf-redcake/red-cake-77d5/src/inde
 const route = fs.readFileSync(path.join(ROOT, 'cf-redcake/red-cake-77d5/src/routes/phone-pass.js'), 'utf8');
 const service = fs.readFileSync(path.join(ROOT, 'cf-redcake/red-cake-77d5/src/services/phone-pass.js'), 'utf8');
 const worker = fs.readFileSync(path.join(ROOT, 'cf-redcake/red-cake-77d5/src/worker.js'), 'utf8');
+const classSessionDO = fs.readFileSync(path.join(ROOT, 'cf-redcake/red-cake-77d5/src/durable-objects/class-session.js'), 'utf8');
 const studentLocationPhonePass = fs.readFileSync(path.join(ROOT, 'cf-redcake/red-cake-77d5/src/durable-objects/student-location-phone-pass.js'), 'utf8');
 const hallwayState = fs.readFileSync(path.join(ROOT, 'cf-redcake/red-cake-77d5/src/routes/hallway-state.js'), 'utf8');
 const earlyDismissalRoute = fs.readFileSync(path.join(ROOT, 'cf-redcake/red-cake-77d5/src/routes/early-dismissal.js'), 'utf8');
@@ -108,9 +109,9 @@ test('Phone Pass state is atomic, date-independent, and physical-evidence ordere
 test('Phone Pass Arrival Window and physical classroom return are ClassSession-owned', () => {
   assert.match(service, /https:\/\/do\/phone_pass_event/);
   assert.match(service, /phase: sched\.mode === 'transition' \? 'transition' : 'active'/);
-  assert.match(worker, /phonePassIntervals/);
+  assert.match(classSessionDO, /phonePassIntervals/);
   assert.match(worker, /source: "phone_pass_interval"/);
-  assert.match(worker, /for \(const intervals of \[rec\.staffPullIntervals, rec\.phonePassIntervals\]\)/);
+  assert.match(classSessionDO, /for \(const intervals of \[rec\.staffPullIntervals, rec\.phonePassIntervals\]\)/);
 });
 
 test('Teacher Attendance phone mutations validate authoritative current context and dynamic Supervised Lunch', () => {

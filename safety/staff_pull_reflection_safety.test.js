@@ -5,6 +5,7 @@ const path = require('node:path');
 
 const ROOT = path.resolve(__dirname, '..', '..');
 const worker = fs.readFileSync(path.join(ROOT, 'cf-redcake/red-cake-77d5/src/worker.js'), 'utf8');
+const classSessionDO = fs.readFileSync(path.join(ROOT, 'cf-redcake/red-cake-77d5/src/durable-objects/class-session.js'), 'utf8');
 const staffPull = fs.readFileSync(path.join(ROOT, 'cf-redcake/red-cake-77d5/src/durable-objects/student-location-staff-pull.js'), 'utf8');
 const reflectionHoldDO = fs.readFileSync(path.join(ROOT, 'cf-redcake/red-cake-77d5/src/durable-objects/student-location-reflection-hold.js'), 'utf8');
 const reflection = fs.readFileSync(path.join(ROOT, 'cf-redcake/red-cake-77d5/src/services/reflection-hold.js'), 'utf8');
@@ -22,7 +23,7 @@ test('SAFETY: Staff Pull and Reflection Hold do not manufacture physical locatio
 });
 
 test('SAFETY: passing-time Staff Pull cannot mark the upcoming class OUT before the bell', () => {
-  const block = worker.slice(worker.indexOf('if (path === "/staff_pull_event"'), worker.indexOf('if (path === "/physical_evidence"'));
+  const block = classSessionDO.slice(classSessionDO.indexOf('if (path === "/staff_pull_event"'), classSessionDO.indexOf('if (path === "/physical_evidence"'));
   assert.match(block, /phase !== "transition"/);
   assert.match(block, /clippedStartISO/);
 });

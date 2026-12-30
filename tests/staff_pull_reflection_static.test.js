@@ -7,6 +7,7 @@ const ROOT = path.resolve(__dirname, '..', '..');
 const read = (rel) => fs.readFileSync(path.join(ROOT, rel), 'utf8');
 
 const worker = read('cf-redcake/red-cake-77d5/src/worker.js');
+const classSessionDO = read('cf-redcake/red-cake-77d5/src/durable-objects/class-session.js');
 const staffPullDO = read('cf-redcake/red-cake-77d5/src/durable-objects/student-location-staff-pull.js');
 const reflectionHoldDO = read('cf-redcake/red-cake-77d5/src/durable-objects/student-location-reflection-hold.js');
 const staffPullRoute = read('cf-redcake/red-cake-77d5/src/routes/staff-pull.js');
@@ -78,7 +79,7 @@ test('Staff Pull history persists after release and uses configured cutoff for f
 });
 
 test('Arrival Window Staff Pull never mutates OUT before the bell but derives OUT when the period becomes active', () => {
-  const endpoint = between(worker, 'if (path === "/staff_pull_event"', 'if (path === "/physical_evidence"');
+  const endpoint = between(classSessionDO, 'if (path === "/staff_pull_event"', 'if (path === "/physical_evidence"');
   assert.match(endpoint, /phase !== "transition"/);
   assert.match(endpoint, /clippedStartISO/);
   assert.match(endpoint, /rec\.staffPullIntervals\.splice\(openIndex, 1\)/);
@@ -138,6 +139,6 @@ test('newer expected-room physical evidence outranks an otherwise open Staff Pul
     assert.match(block, /physicalReturnAfterPull/);
   }
 
-  const classSession = between(worker, 'if (path === "/scan_event")', 'if (path === "/mark_first_in"');
+  const classSession = between(classSessionDO, 'if (path === "/scan_event" && req.method === "POST")', 'if (path === "/mark_first_in"');
   assert.match(classSession, /lastExpectedPhysicalEvidenceISO = whenISO/);
 });

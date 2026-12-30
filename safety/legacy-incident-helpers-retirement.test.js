@@ -5,6 +5,7 @@ import fs from 'node:fs';
 
 const read = (relative) => fs.readFileSync(new URL(relative, import.meta.url), 'utf8');
 const worker = read('../../cf-redcake/red-cake-77d5/src/worker.js');
+const classSessionDO = read('../../cf-redcake/red-cake-77d5/src/durable-objects/class-session.js');
 const index = read('../../cf-redcake/red-cake-77d5/src/index.js');
 const routes = read('../../cf-redcake/red-cake-77d5/src/routes/incidents.js');
 const service = read('../../cf-redcake/red-cake-77d5/src/services/incidents.js');
@@ -40,11 +41,12 @@ test('SAFETY: canonical modular Incident Creator still owns parsing, Practice, D
 });
 
 test('SAFETY: shared Worker runtime and legacy read-only incident config remain intact', () => {
+  assert.match(classSessionDO, /export class ClassSessionDO\b/);
   for (const symbol of [
     'var INCIDENT_MAX_FILES = 5;', 'var INCIDENT_MAX_FILE_BYTES = 8 * 1024 * 1024;',
     'var INCIDENT_MAX_TOTAL_BYTES = 20 * 1024 * 1024;',
     'var INCIDENT_LOCATION_CATEGORIES = ', 'function sendPushCategoryToEmail_(',
-    'var StudentLocationDO = class', 'var VisitorDeskDO = class', 'var ClassSessionDO = class',
+    'var StudentLocationDO = class', 'var VisitorDeskDO = class',
     'async scheduled(event, env, ctx)',
     'if (path === "/admin/incident/config")', 'if (path === "/admin/behavior/menu")',
     'if (path === "/admin/staff_pull/pull")'

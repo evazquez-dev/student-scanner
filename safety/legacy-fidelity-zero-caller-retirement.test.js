@@ -4,6 +4,7 @@ import { readFileSync } from 'node:fs';
 
 // File-relative URL imports make these tests independent of process.cwd.
 const worker = readFileSync(new URL('../../cf-redcake/red-cake-77d5/src/worker.js', import.meta.url), 'utf8');
+const classSessionDO = readFileSync(new URL('../../cf-redcake/red-cake-77d5/src/durable-objects/class-session.js', import.meta.url), 'utf8');
 const index = readFileSync(new URL('../../cf-redcake/red-cake-77d5/src/index.js', import.meta.url), 'utf8');
 const route = readFileSync(new URL('../../cf-redcake/red-cake-77d5/src/routes/fidelity-dashboard.js', import.meta.url), 'utf8');
 const service = readFileSync(new URL('../../cf-redcake/red-cake-77d5/src/services/fidelity-d1.js', import.meta.url), 'utf8');
@@ -40,11 +41,11 @@ test('SAFETY: D1 Fidelity endpoints stay modularly owned before legacy fallback'
 });
 
 test('SAFETY: shared state, incident config, and scheduled Worker behavior survive', () => {
+  assert.match(classSessionDO, /export class ClassSessionDO\b/);
   for (const symbol of [
     '__EAGLENEST_FIDELITY_D1_V2__',
     'var FidelityEventBufferDO = class',
     'var StudentLocationDO = class',
-    'var ClassSessionDO = class',
     'var VisitorDeskDO = class',
     'async scheduled(event, env, ctx)',
     'if (path === "/admin/incident/config")',

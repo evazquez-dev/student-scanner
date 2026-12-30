@@ -12,6 +12,7 @@ const read = (rel) => readFileSync(resolve(root, rel), 'utf8');
 const project = 'cf-redcake/red-cake-77d5/src/';
 const index = read(project + 'index.js');
 const worker = read(project + 'worker.js');
+const classSessionDO = read(project + 'durable-objects/class-session.js');
 const route = read(project + 'routes/push-notifications.js');
 const service = read(project + 'services/push-notifications.js');
 const incident = read(project + 'routes/incidents.js');
@@ -59,7 +60,7 @@ test('SAFETY: shared push delivery and incident notifications are retained', () 
   assert.match(incident, /sendPushCategoryToEmail/);
   assert.match(worker, /sendPushCategoryToEmail_/);
   assert.match(worker, /var StudentLocationDO = class/);
-  assert.match(worker, /var ClassSessionDO = class/);
+  assert.match(classSessionDO, /export class ClassSessionDO\b/);
   assert.match(worker, /var VisitorDeskDO = class/);
   assert.match(worker, /async scheduled\(/);
 });

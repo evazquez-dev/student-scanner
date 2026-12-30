@@ -6,6 +6,7 @@ const path = require('node:path');
 const root = path.resolve(__dirname, '..', '..');
 const html = fs.readFileSync(path.join(root, 'student-scanner', 'index.html'), 'utf8');
 const worker = fs.readFileSync(path.join(root, 'cf-redcake', 'red-cake-77d5', 'src', 'worker.js'), 'utf8');
+const classSessionDO = fs.readFileSync(path.join(root, 'cf-redcake', 'red-cake-77d5', 'src', 'durable-objects', 'class-session.js'), 'utf8');
 const attendance = fs.readFileSync(path.join(root, 'cf-redcake', 'red-cake-77d5', 'src', 'durable-objects', 'attendance.js'), 'utf8');
 
 function between(src, start, end) {
@@ -121,7 +122,7 @@ test('physical classroom routing uses one supervised-lunch-aware effective room 
 
 test('first correct-room evidence outranks pre-first-IN OUT state in ClassSessionDO', () => {
   const classDoEvent = between(
-    worker,
+    classSessionDO,
     'if (path === "/scan_event" && req.method === "POST")',
     'if (path === "/mark_first_in" && req.method === "POST")'
   );
@@ -141,7 +142,7 @@ test('after-school first-home choice is made inside StudentLocationDO and cancel
   assert.match(locationDoEvent, /after_school_home_established/);
 
   const classDoEvent = between(
-    worker,
+    classSessionDO,
     'if (path === "/scan_event" && req.method === "POST")',
     'if (path === "/mark_first_in" && req.method === "POST")'
   );
