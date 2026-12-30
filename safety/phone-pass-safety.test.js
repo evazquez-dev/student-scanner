@@ -8,6 +8,7 @@ const index = fs.readFileSync(path.join(ROOT, 'cf-redcake/red-cake-77d5/src/inde
 const route = fs.readFileSync(path.join(ROOT, 'cf-redcake/red-cake-77d5/src/routes/phone-pass.js'), 'utf8');
 const service = fs.readFileSync(path.join(ROOT, 'cf-redcake/red-cake-77d5/src/services/phone-pass.js'), 'utf8');
 const worker = fs.readFileSync(path.join(ROOT, 'cf-redcake/red-cake-77d5/src/worker.js'), 'utf8');
+const hallwayState = fs.readFileSync(path.join(ROOT, 'cf-redcake/red-cake-77d5/src/routes/hallway-state.js'), 'utf8');
 const earlyDismissalRoute = fs.readFileSync(path.join(ROOT, 'cf-redcake/red-cake-77d5/src/routes/early-dismissal.js'), 'utf8');
 const accessRoute = fs.readFileSync(path.join(ROOT, 'cf-redcake/red-cake-77d5/src/routes/access-management.js'), 'utf8');
 const adminSessionService = fs.readFileSync(path.join(ROOT, 'cf-redcake/red-cake-77d5/src/services/admin-session.js'), 'utf8');
@@ -124,7 +125,7 @@ test('Phone Pass grant authorization fails closed without an allowlist', () => {
 
 
 test('Teacher-facing phone indicators are gated by phone_state_date rather than physical state.date', () => {
-  assert.match(worker, /phone_state_date: s\.phone_state_date \|\| null/);
-  assert.match(worker, /String\(s\.phone_state_date \|\| ""\)\.trim\(\) === date && s\.phone_out === true/);
-  assert.match(worker, /String\(s\.phone_state_date \|\| ""\)\.trim\(\) === date && s\.phone_return_requested === true/);
+  assert.match(hallwayState, /phone_state_date: s\.phone_state_date \|\| null/);
+  assert.match(hallwayState, /String\(s\.phone_state_date \|\| ""\)\.trim\(\) === date && s\.phone_out === true/);
+  assert.match(hallwayState, /String\(s\.phone_state_date \|\| ""\)\.trim\(\) === date && s\.phone_return_requested === true/);
 });
