@@ -4,6 +4,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const ROOT = path.resolve(__dirname, '..', '..');
 const worker = fs.readFileSync(path.join(ROOT, 'cf-redcake/red-cake-77d5/src/worker.js'), 'utf8');
+const staffPull = fs.readFileSync(path.join(ROOT, 'cf-redcake/red-cake-77d5/src/durable-objects/student-location-staff-pull.js'), 'utf8');
 const teacherClassSession = fs.readFileSync(path.join(ROOT, 'cf-redcake/red-cake-77d5/src/routes/teacher-class-session.js'), 'utf8');
 const afterSchoolRoomAttendance = fs.readFileSync(path.join(ROOT, 'cf-redcake/red-cake-77d5/src/routes/after-school-room-attendance.js'), 'utf8');
 const teacherSubmit = fs.readFileSync(path.join(ROOT, 'cf-redcake/red-cake-77d5/src/routes/teacher-attendance-submit.js'), 'utf8');
@@ -14,14 +15,11 @@ const reflection = fs.readFileSync(path.join(ROOT, 'cf-redcake/red-cake-77d5/src
 const scanner = fs.readFileSync(path.join(ROOT, 'student-scanner/index.html'), 'utf8');
 
 test('SAFETY: hold obligations cannot overwrite credible physical location', () => {
-  const staffPull = worker.slice(
-    worker.indexOf('if (path === "/staff_pull")'),
-    worker.indexOf('if (path === "/reflection_hold")')
-  );
   assert.match(staffPull, /state_zone: prev\.zone \|\| null/);
   assert.match(staffPull, /state_loc: prev\.loc \|\| null/);
   assert.doesNotMatch(staffPull, /next\.zone\s*=/);
   assert.doesNotMatch(staffPull, /next\.loc\s*=/);
+  assert.doesNotMatch(staffPull, /zone: "hallway",\s*loc: "hallway",\s*source: "staff_release"/);
   assert.doesNotMatch(worker, /zone: "hallway",\s*loc: "hallway",\s*source: "staff_release"/);
   assert.doesNotMatch(reflection, /legacyPatch = [\s\S]{0,80}zone: 'hallway'/);
   assert.match(afterSchoolRoomAttendance, /With Staff: \$\{staffLabel\}/);

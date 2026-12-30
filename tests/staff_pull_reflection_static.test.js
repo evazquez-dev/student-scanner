@@ -7,6 +7,7 @@ const ROOT = path.resolve(__dirname, '..', '..');
 const read = (rel) => fs.readFileSync(path.join(ROOT, rel), 'utf8');
 
 const worker = read('cf-redcake/red-cake-77d5/src/worker.js');
+const staffPullDO = read('cf-redcake/red-cake-77d5/src/durable-objects/student-location-staff-pull.js');
 const staffPullRoute = read('cf-redcake/red-cake-77d5/src/routes/staff-pull.js');
 const reflectionService = read('cf-redcake/red-cake-77d5/src/services/reflection-hold.js');
 const reflectionRoute = read('cf-redcake/red-cake-77d5/src/routes/reflection-hold.js');
@@ -23,12 +24,14 @@ function between(src, start, end) {
 
 test('Staff Pull mutations are atomic obligations rather than generic location overwrites', () => {
   const doBlock = between(worker, 'if (path === "/staff_pull")', 'if (path === "/reflection_hold")');
-  assert.match(doBlock, /held_date: date/);
-  assert.match(doBlock, /staff_pull_intervals/);
-  assert.match(doBlock, /already_held/);
-  assert.match(doBlock, /not_holder/);
-  assert.doesNotMatch(doBlock, /next\.zone\s*=/);
-  assert.doesNotMatch(doBlock, /next\.loc\s*=/);
+  assert.match(doBlock, /if \(req\.method !== "POST"\) return new Response\("Method not allowed", \{ status: 405 \}\)/);
+  assert.match(doBlock, /return handleStudentLocationStaffPull\(this, req, studentLocationStaffPullDeps\)/);
+  assert.match(staffPullDO, /held_date: date/);
+  assert.match(staffPullDO, /staff_pull_intervals/);
+  assert.match(staffPullDO, /already_held/);
+  assert.match(staffPullDO, /not_holder/);
+  assert.doesNotMatch(staffPullDO, /next\.zone\s*=/);
+  assert.doesNotMatch(staffPullDO, /next\.loc\s*=/);
 
   const pullDispatch = between(worker, 'if (path === "/admin/staff_pull/pull")', 'if (path === "/admin/staff_pull/release")');
   const releaseDispatch = between(worker, 'if (path === "/admin/staff_pull/release")', 'if (path === "/admin/period_map")');

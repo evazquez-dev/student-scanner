@@ -4,6 +4,7 @@ const path = require('node:path');
 
 const root = path.resolve(__dirname, '..', '..');
 const worker = fs.readFileSync(path.join(root, 'cf-redcake/red-cake-77d5/src/worker.js'), 'utf8');
+const staffPullDO = fs.readFileSync(path.join(root, 'cf-redcake/red-cake-77d5/src/durable-objects/student-location-staff-pull.js'), 'utf8');
 const afterSchoolRoomAttendance = fs.readFileSync(path.join(root, 'cf-redcake/red-cake-77d5/src/routes/after-school-room-attendance.js'), 'utf8');
 const index = fs.readFileSync(path.join(root, 'cf-redcake/red-cake-77d5/src/index.js'), 'utf8');
 const diagnostics = fs.readFileSync(path.join(root, 'cf-redcake/red-cake-77d5/src/routes/attendance-diagnostics.js'), 'utf8');
@@ -55,9 +56,9 @@ assert.match(afterSchoolRoomAttendance, /source: "teacher_attendance"/);
 for (const route of ['pull', 'release']) {
   assert.match(worker, new RegExp(`path === "\\/admin\\/staff_pull\\/${route}"`));
 }
-assert.match(worker, /source: "staff_pull"/);
-assert.match(worker, /source: "staff_release"/);
-assert.match(worker, /obligation_source: "staff_release"/);
+assert.match(staffPullDO, /source: "staff_pull"/);
+assert.match(staffPullDO, /row\.release_source = "staff_release"/);
+assert.match(staffPullDO, /obligation_source: "staff_release"/);
 assert.match(worker, /open\.release_reason = "staff_release"/);
 
 // Phone Pass is modular; state, logs, audits and notifications remain Practice-scoped.
