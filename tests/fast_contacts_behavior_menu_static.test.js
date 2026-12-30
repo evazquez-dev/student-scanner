@@ -3,21 +3,24 @@ const fs = require('node:fs');
 const path = require('node:path');
 const root = path.resolve(__dirname, '..');
 const worker = fs.readFileSync(path.resolve(root, '../cf-redcake/red-cake-77d5/src/worker.js'), 'utf8');
+const contactRoutes = fs.readFileSync(path.resolve(root, '../cf-redcake/red-cake-77d5/src/routes/student-contacts.js'), 'utf8');
+const cache = fs.readFileSync(path.resolve(root, '../cf-redcake/red-cake-77d5/src/services/contact-cache.js'), 'utf8');
 const behavior = fs.readFileSync(path.resolve(root, '../cf-redcake/red-cake-77d5/src/routes/behavior-legacy.js'), 'utf8');
 const contacts = fs.readFileSync(path.join(root, 'admin/student_contacts.js'), 'utf8');
 const nightly = fs.readFileSync(path.resolve(root, '../Google Apps Script/clasp-projects/powerschool-nightly-sync/code.js'), 'utf8');
 
-assert.match(worker, /CONTACT_CACHE_META_KEY/);
+assert.match(cache, /CONTACT_CACHE_META_KEY/);
 assert.match(worker, /path === "\/internal\/contact-cache\/push"/);
 assert.match(worker, /path === "\/internal\/contact-cache\/commit"/);
-assert.match(worker, /getContactCacheStudent_\(env, studentNumber/);
+assert.match(contactRoutes, /getContactCacheStudent_\(env, studentNumber/);
 assert.match(behavior, /cache_source: "worker_kv_daily_snapshot"/);
 assert.match(worker, /BEHAVIOR_MENU_CACHE_KEY/);
 assert.match(worker, /refreshBehaviorMenuCache_\(env, getNYCDate\(\)\)/);
 
-const contactsRoute = worker.indexOf('if (path === "/admin/contacts/student")');
-const contactsFast = worker.indexOf('getContactCacheStudent_(env, studentNumber', contactsRoute);
-const contactsGas = worker.indexOf('action: "contact_list"', contactsRoute);
+assert.match(worker, /if \(path === "\/admin\/contacts\/student"\)[\s\S]{0,100}return await handleStudentContacts\(/);
+const contactsRoute = contactRoutes.indexOf('export async function handleStudentContacts(');
+const contactsFast = contactRoutes.indexOf('getContactCacheStudent_(env, studentNumber', contactsRoute);
+const contactsGas = contactRoutes.indexOf('action: "contact_list"', contactsRoute);
 assert(contactsRoute >= 0 && contactsFast > contactsRoute && contactsGas > contactsFast, 'Contact KV fast path must run before GAS fallback');
 
 assert.match(worker, /if \(path === "\/admin\/behavior\/menu"\)[\s\S]{0,500}return await handleLegacyBehaviorMenu\(/);

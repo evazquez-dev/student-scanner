@@ -8,6 +8,7 @@ const read = (rel) => fs.readFileSync(path.join(ROOT, rel), 'utf8');
 const index = read('cf-redcake/red-cake-77d5/src/index.js');
 const route = read('cf-redcake/red-cake-77d5/src/routes/roster-search.js');
 const worker = read('cf-redcake/red-cake-77d5/src/worker.js');
+const contactRoutes = read('cf-redcake/red-cake-77d5/src/routes/student-contacts.js');
 const contacts = read('student-scanner/admin/student_contacts.js');
 
 function blockBetween(source, startMarker, endMarker) {
@@ -28,7 +29,7 @@ test('SAFETY: shared teacher-facing roster search is modular and the legacy admi
 });
 
 test('SAFETY: Contact Correction Review remains admin-only', () => {
-  const reviewBlock = blockBetween(worker, 'if (path === "/admin/contacts/review")', 'if (path === "/admin/contacts/review/update")');
+  const reviewBlock = blockBetween(contactRoutes, 'export async function handleContactReview(', 'export async function handleContactReviewUpdate(');
   assert.match(reviewBlock, /requireAdminOrToken\(req, env\)/);
   assert.match(reviewBlock, /isAdminLikeRole_\(who\.role\)/);
   assert.match(reviewBlock, /forbidden_role/);

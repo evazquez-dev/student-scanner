@@ -28,13 +28,13 @@ test('nightly sync rebuilds canonical layer and operational pushes honor mode', 
 
 test('D1 identity alias bridge is fail-safe and contact language is canonical-aware', () => {
   const index = read('cf-redcake/red-cake-77d5/src/index.js');
-  const worker = read('cf-redcake/red-cake-77d5/src/worker.js');
+  const cache = read('cf-redcake/red-cake-77d5/src/services/contact-cache.js');
   const language = read('cf-redcake/red-cake-77d5/src/services/contact-language.js');
   const migration = read('cf-redcake/red-cake-77d5/migrations/0006_contact_identity_aliases.sql');
 
   assert.match(index, /__EAGLENEST_CONTACT_IDENTITY_D1__/);
-  assert.match(worker, /contact_identity_d1_runtime_hook_unavailable/);
-  assert.match(worker, /identity_alias_sync/);
+  assert.match(cache, /contact_identity_d1_runtime_hook_unavailable/);
+  assert.match(cache, /identity_alias_sync/);
   assert.match(language, /syncContactIdentityAliases/);
   assert.match(language, /resolveCanonicalContactKey/);
   assert.match(language, /preferenceForIdentity/);

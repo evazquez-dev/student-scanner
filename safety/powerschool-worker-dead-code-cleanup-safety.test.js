@@ -44,5 +44,5 @@ test('working Meeting Attendance GAS bridge and attendance computation stay inta
   assert.match(cron, /async function runAttendanceSnapshotCron\b/);
   assert.match(worker, /ctx\.waitUntil\(runAttendanceSnapshotCron\(env\)\)/);
   assert.match(worker, /function computeMeetingPreview\b/);
-  assert.match(worker, /handleContactCachePush_/);
+  assert.match(worker, /if \(path === "\/internal\/contact-cache\/push"\) \{\s+return await handleContactCachePush\(req, env, "shard"\)/);
 });

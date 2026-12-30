@@ -6,11 +6,11 @@ const vm = require('node:vm');
 
 const root = path.resolve(__dirname, '..', '..');
 const gasPath = path.join(root, 'Google Apps Script', 'clasp-projects', 'powerschool-nightly-sync', 'ContactCanonical.js');
-const workerPath = path.join(root, 'cf-redcake', 'red-cake-77d5', 'src', 'worker.js');
+const cachePath = path.join(root, 'cf-redcake', 'red-cake-77d5', 'src', 'services', 'contact-cache.js');
 const languagePath = path.join(root, 'cf-redcake', 'red-cake-77d5', 'src', 'services', 'contact-language.js');
 
 const gas = fs.readFileSync(gasPath, 'utf8');
-const worker = fs.readFileSync(workerPath, 'utf8');
+const cache = fs.readFileSync(cachePath, 'utf8');
 const language = fs.readFileSync(languagePath, 'utf8');
 
 function loadCanonicalRuntime() {
@@ -91,12 +91,12 @@ test('reversed name plus same email is also strong evidence', () => {
 });
 
 test('Worker contact response preserves canonical identity and alias context', () => {
-  assert.match(worker, /canonical_key:\s*String\(base\?\.canonical_key/);
-  assert.match(worker, /canonical_person_id:\s*String\(base\?\.canonical_person_id/);
-  assert.match(worker, /alias_person_ids:\s*Array\.isArray\(base\?\.alias_person_ids\)/);
-  assert.match(worker, /alias_contact_assoc_ids:\s*Array\.isArray\(base\?\.alias_contact_assoc_ids\)/);
-  assert.match(worker, /canonical_source_count:\s*Number\(base\?\.canonical_source_count/);
-  assert.match(worker, /canonical_reason:\s*String\(base\?\.canonical_reason/);
+  assert.match(cache, /canonical_key:\s*String\(base\?\.canonical_key/);
+  assert.match(cache, /canonical_person_id:\s*String\(base\?\.canonical_person_id/);
+  assert.match(cache, /alias_person_ids:\s*Array\.isArray\(base\?\.alias_person_ids\)/);
+  assert.match(cache, /alias_contact_assoc_ids:\s*Array\.isArray\(base\?\.alias_contact_assoc_ids\)/);
+  assert.match(cache, /canonical_source_count:\s*Number\(base\?\.canonical_source_count/);
+  assert.match(cache, /canonical_reason:\s*String\(base\?\.canonical_reason/);
 });
 
 test('language preference strength continues to prefer explicit non-default ParentSquare data over defaults', () => {
