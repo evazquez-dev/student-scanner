@@ -5,6 +5,7 @@ const path = require('node:path');
 
 const ROOT = path.resolve(__dirname, '..', '..');
 const worker = fs.readFileSync(path.join(ROOT, 'cf-redcake/red-cake-77d5/src/worker.js'), 'utf8');
+const meetingPreview = fs.readFileSync(path.join(ROOT, 'cf-redcake/red-cake-77d5/src/services/attendance-meeting-preview.js'), 'utf8');
 const wrangler = fs.readFileSync(path.join(ROOT, 'cf-redcake/red-cake-77d5/wrangler.jsonc'), 'utf8');
 
 test('proven zero-caller Worker helpers remain removed', () => {
@@ -20,6 +21,7 @@ test('proven zero-caller Worker helpers remain removed', () => {
 
 test('unused social-worker allowlist config is removed without deleting live staff-pull implementation', () => {
   assert.doesNotMatch(wrangler, /SOCIAL_WORKER_ALLOWLIST/);
+  assert.match(meetingPreview, /function staffPullPeriodEvidence_/);
   assert.match(worker, /staffPullPeriodEvidence_/);
   assert.match(worker, /STAFF_PULL_LOC_DEFAULT\s*=\s*"social_worker"/);
 });

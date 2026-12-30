@@ -5,6 +5,7 @@ const path = require('node:path');
 
 const ROOT = path.resolve(__dirname, '..', '..');
 const worker = fs.readFileSync(path.join(ROOT, 'cf-redcake/red-cake-77d5/src/worker.js'), 'utf8');
+const meetingPreview = fs.readFileSync(path.join(ROOT, 'cf-redcake/red-cake-77d5/src/services/attendance-meeting-preview.js'), 'utf8');
 const cron = fs.readFileSync(path.join(ROOT, 'cf-redcake/red-cake-77d5/src/services/attendance-snapshot-cron.js'), 'utf8');
 const attendance = fs.readFileSync(path.join(ROOT, 'cf-redcake/red-cake-77d5/src/durable-objects/attendance.js'), 'utf8');
 const teacherClassSession = fs.readFileSync(path.join(ROOT, 'cf-redcake/red-cake-77d5/src/routes/teacher-class-session.js'), 'utf8');
@@ -45,7 +46,7 @@ test('future periods are selectable for roster viewing but attendance controls r
 });
 
 test('Teacher Attendance submit validates authoritative class membership', () => {
-  assert.match(worker, /function teacherAttendanceScheduledOsisSet_/);
+  assert.match(meetingPreview, /function teacherAttendanceScheduledOsisSet_/);
   assert.match(teacherSubmit, /student_not_in_selected_roster/);
   assert.match(teacherSubmit, /advisorLabel/);
   assert.match(worker, /getSupervisedLunchAssignmentsForTeacher_/);
@@ -58,8 +59,8 @@ test('advisor UI labels resolve to physical attendance buckets for reads and wri
   assert.match(teacher, /TEACHER_OPTS_CACHE\?\.advisor_to_room/);
   assert.match(teacher, /function selectedAdvisorLabelForApi/);
   assert.match(teacher, /const advisor = selectedAdvisorLabelForApi\(period\)/);
-  assert.match(worker, /const physicalRoom = String\(CLASSES_MEM\?\.classes/);
-  assert.match(worker, /matchedPhysicalRoom/);
+  assert.match(meetingPreview, /const physicalRoom = String\(classesMem\?\.classes/);
+  assert.match(meetingPreview, /matchedPhysicalRoom/);
   assert.match(teacherRead, /legacyRoom = advisorLabel/);
   assert.match(teacherRead, /attendanceRows\.push\(\.\.\.legacyQuery\.rows\)/);
 });

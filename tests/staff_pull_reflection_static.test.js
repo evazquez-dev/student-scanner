@@ -7,6 +7,7 @@ const ROOT = path.resolve(__dirname, '..', '..');
 const read = (rel) => fs.readFileSync(path.join(ROOT, rel), 'utf8');
 
 const worker = read('cf-redcake/red-cake-77d5/src/worker.js');
+const meetingPreview = read('cf-redcake/red-cake-77d5/src/services/attendance-meeting-preview.js');
 const studentLocation = read('cf-redcake/red-cake-77d5/src/durable-objects/student-location.js');
 const classSessionDO = read('cf-redcake/red-cake-77d5/src/durable-objects/class-session.js');
 const staffPullDO = read('cf-redcake/red-cake-77d5/src/durable-objects/student-location-staff-pull.js');
@@ -71,7 +72,7 @@ test('Staff Pull release grace is time-bounded and cannot repair a tardy from be
 });
 
 test('Staff Pull history persists after release and uses configured cutoff for full-period evidence', () => {
-  const evidence = between(worker, 'function staffPullPeriodEvidence_', '__name(staffPullPeriodEvidence_');
+  const evidence = between(meetingPreview, 'function staffPullPeriodEvidence_', 'async function teacherAttendanceScheduledOsisSet_');
   assert.match(evidence, /liveRec\?\.staff_pull_intervals/);
   assert.match(evidence, /live_staff_pull_interval/);
   assert.match(evidence, /staff_pull_cutoff_to_period_end/);
