@@ -68,7 +68,8 @@ test('attendance replay is one-way: earlier Present may improve Late but cannot 
 });
 
 test('log replay is idempotent and queue row plus dedupe marker are stored atomically', () => {
-  const enqueue = between(worker, 'if (path === "/enqueue")', 'if (path === "/flush")');
+  const logBuffer = fs.readFileSync(path.join(root, 'cf-redcake', 'red-cake-77d5', 'src', 'durable-objects', 'log-buffer.js'), 'utf8');
+  const enqueue = between(logBuffer, 'if (path === "/enqueue")', 'if (path === "/flush")');
   assert.match(enqueue, /dedupeKey/);
   assert.match(enqueue, /const writes = \{/);
   assert.match(enqueue, /writes\[dedupeKey\] = \{ at: now \}/);

@@ -3,7 +3,9 @@ const assert = require('node:assert/strict');
 const { pathToFileURL } = require('node:url');
 const path = require('node:path');
 
-const workerUrl = pathToFileURL(path.resolve(__dirname, '..', '..', 'cf-redcake', 'red-cake-77d5', 'src', 'worker.js')).href;
+const workerSrc = path.resolve(__dirname, '..', '..', 'cf-redcake', 'red-cake-77d5', 'src');
+const workerUrl = pathToFileURL(path.join(workerSrc, 'worker.js')).href;
+const indexUrl = pathToFileURL(path.join(workerSrc, 'index.js')).href;
 let workerModPromise;
 function loadWorker(){
   if (!workerModPromise) workerModPromise = import(workerUrl + `?scan_event_runtime=${Date.now()}`);
@@ -141,21 +143,288 @@ test('wrong-room OUT before first arrival is cleared by the first correct-room s
   assert.equal(effective.derived, false);
 });
 
-test('LogBufferDO queues a stable log_id exactly once across retries', async () => {
-  const { LogBufferDO } = await loadWorker();
-  const state = mockState();
-  const obj = new LogBufferDO(state, {});
-  const row = { whenISO:'2026-09-01T15:00:00.000Z', code:'1', location:'Test', log_id:'stable-log-id' };
+class LogBufferStorage extends MockStorage {
+  alarmAt = null;
+  commits = [];
+  failNextCommit = false;
 
-  const first = await doPost(obj, '/enqueue', row);
-  assert.equal(first.json.ok, true);
-  const duplicate = await doPost(obj, '/enqueue', row);
-  assert.equal(duplicate.json.ok, true);
-  assert.equal(duplicate.json.duplicate, true);
+  async list({ prefix, limit }) {
+    const entries = await super.list({ prefix });
+    return new Map([...entries].sort(([a], [b]) => a.localeCompare(b)).slice(0, limit));
+  }
 
-  const queued = await state.storage.list({prefix:'q:'});
-  assert.equal(queued.size, 1);
-  assert.ok(await state.storage.get('dedupe:stable-log-id'));
+  async setAlarm(at) { this.alarmAt = at; }
+
+  async transaction(run) {
+    const staged = new Map(this.map);
+    const operations = [];
+    await run({
+      async put(key, value) {
+        operations.push(['put', key]);
+        staged.set(key, value);
+      },
+      async delete(keys) {
+        for (const key of [keys].flat()) {
+          operations.push(['delete', key]);
+          staged.delete(key);
+        }
+      }
+    });
+    if (this.failNextCommit) {
+      this.failNextCommit = false;
+      throw new Error('synthetic commit failure');
+    }
+    this.map = staged;
+    this.commits.push(operations);
+  }
+}
+
+const firstQueueKey = 'q:000000000001';
+const firstReceiptKey = `d1audit:${firstQueueKey}`;
+const firstRetryKey = `d1retry:${firstQueueKey}`;
+const firstAMKey = `amretry:${firstQueueKey}`;
+
+function logRow(logId, overrides = {}) {
+  return {
+    whenISO: '2026-09-01T12:05:00.000Z', code: '123456789',
+    location: 'Test', log_id: logId,
+    resolved: JSON.stringify({ osis: '123456789', student_name: 'Synthetic Student' }),
+    ...overrides
+  };
+}
+
+async function logBufferFixture(t, { d1Only = false, gas, d1 } = {}) {
+  const { LogBufferDO } = await import(indexUrl);
+  assert.equal(LogBufferDO, (await import(workerUrl)).LogBufferDO);
+  t.mock.timers.enable({ apis: ['Date'], now: new Date('2026-09-01T12:06:00.000Z') });
+  const storage = new LogBufferStorage();
+  const state = { storage, blockConcurrencyWhile: async fn => await fn() };
+  const gasRequests = [];
+  const mockFetch = t.mock.method(globalThis, 'fetch', async (url, init) => {
+    assert.equal(url, 'https://scanner-gas.example.test');
+    assert.equal(init.method, 'POST');
+    const body = new URLSearchParams(init.body);
+    const request = { action: body.get('action'), rows: JSON.parse(body.get('rows')) };
+    gasRequests.push(request);
+    assert.ok(gas, 'unexpected GAS request');
+    return Response.json(await gas(request));
+  });
+  const batch = t.mock.fn(async statements => {
+    assert.ok(d1, 'unexpected D1 write');
+    return d1(statements);
+  });
+  const env = {
+    SCAN_D1_ONLY: String(d1Only),
+    GAS_URL: 'https://scanner-gas.example.test',
+    GAS_SHARED_SECRET: 'synthetic',
+    EAGLENEST_DB: {
+      prepare(sql) { return { bind: (...args) => ({ sql, args }) }; },
+      batch
+    }
+  };
+  const restart = () => new LogBufferDO(state, env);
+  return { obj: restart(), restart, storage, gasRequests, mockFetch, batch };
+}
+
+function d1Inserted(statements) {
+  return statements.map(() => ({ meta: { changes: 1 } }));
+}
+
+test('LogBufferDO dedupes across restarts and restores sequence and alarm age from metadata', async t => {
+  const { obj, restart, storage } = await logBufferFixture(t);
+  const row = logRow('stable-log-id');
+  const firstAt = Date.now();
+  assert.deepEqual((await doPost(obj, '/enqueue', row)).json, { ok: true });
+  assert.equal(storage.alarmAt, firstAt + 5000);
+  assert.equal((await storage.get(firstQueueKey)).received_at_iso, new Date(firstAt).toISOString());
+  assert.deepEqual(await storage.get('dedupe:stable-log-id'), { at: firstAt });
+
+  t.mock.timers.tick(30000);
+  const restarted = restart();
+  assert.deepEqual((await doPost(restarted, '/enqueue', row)).json, { ok: true, duplicate: true });
+  assert.equal(storage.alarmAt, firstAt + 5000);
+  assert.deepEqual((await doPost(restarted, '/enqueue', logRow('next-id'))).json, { ok: true });
+  assert.equal(storage.alarmAt, Date.now() + 1);
+  assert.equal((await storage.get(firstQueueKey)).log_id, 'stable-log-id');
+  assert.equal((await storage.get('q:000000000002')).log_id, 'next-id');
+  assert.deepEqual(await storage.get('meta'), {
+    seq: 2, firstAt, lastEnqAt: Date.now(), practice: false, practice_day: ''
+  });
+});
+
+for (const d1Only of [false, true]) {
+  test(`LogBufferDO queries and holds Practice rows without external writes (D1-only: ${d1Only})`, async t => {
+    const { obj, storage, mockFetch, batch } = await logBufferFixture(t, { d1Only });
+    const practice = { practice: true, practice_day: '2026-09-01' };
+    await doPost(obj, '/enqueue', logRow('practice-latest', { ...practice, whenISO: '2026-09-01T12:04:00.000Z' }));
+    await doPost(obj, '/enqueue', logRow('practice-earlier', { ...practice, whenISO: '2026-09-01T12:00:00.000Z' }));
+    assert.equal(storage.alarmAt, null);
+    await doPost(obj, '/enqueue', logRow('live'));
+
+    const query = url => obj.fetch(new Request(`https://do/query${url}`)).then(r => r.json());
+    const { rows } = await query('?osis=123456789&limit=1');
+    assert.deepEqual(rows.map(({ logId, name }) => [logId, name]), [['practice-latest', 'Synthetic Student']]);
+    assert.deepEqual((await query('?osis=123456780')).rows, []);
+    assert.deepEqual((await query('?limit=10')).rows.map(row => row.logId), ['practice-earlier', 'practice-latest']);
+
+    const { json } = await doPost(obj, '/flush');
+    assert.equal(json.practice, true);
+    assert.equal(json.persisted_externally, false);
+    assert.equal(json.queued, 3);
+    assert.equal((await storage.list({ prefix: 'q:' })).size, 3);
+    assert.equal((await storage.get('meta')).lastPracticeHoldAt, Date.now());
+    assert.equal(storage.commits.length, 0);
+    assert.equal(mockFetch.mock.callCount(), 0);
+    assert.equal(batch.mock.callCount(), 0);
+  });
+}
+
+test('LogBufferDO atomically retires GAS-acknowledged rows and recovers D1 on an alarm', async t => {
+  let recoverD1 = false;
+  const { obj, restart, storage, gasRequests, batch } = await logBufferFixture(t, {
+    gas: () => ({ ok: true, appended: 1 }),
+    d1: statements => {
+      if (!recoverD1) throw new Error('synthetic D1 failure');
+      return d1Inserted(statements);
+    }
+  });
+  await doPost(obj, '/enqueue', logRow('gas-ack'));
+
+  const { json } = await doPost(obj, '/flush');
+  assert.equal(json.appended, 1);
+  assert.equal(json.d1_retry_status, 'retry_scheduled');
+  assert.deepEqual(storage.commits[0], [
+    ['put', firstReceiptKey], ['put', firstRetryKey], ['delete', firstQueueKey]
+  ]);
+  assert.equal(await storage.get(firstQueueKey), undefined);
+  const [request] = gasRequests;
+  assert.equal(request.action, 'log_batch');
+  assert.equal(JSON.parse(request.rows[0].resolved).schedule_date, '2026-09-01');
+  const retry = await storage.get(firstRetryKey);
+  assert.equal(retry.receipt_key, firstReceiptKey);
+  assert.deepEqual(retry.rows, request.rows);
+  assert.equal(retry.attempts, 1);
+  const receipt = await storage.get(firstReceiptKey);
+  assert.equal(receipt.gas_ok, true);
+  assert.equal(receipt.gas_appended, 1);
+  assert.equal(receipt.d1_ok, false);
+  assert.equal(receipt.d1_status, 'pending_retry');
+
+  const restarted = restart();
+  const cleared = await doPost(restarted, '/clear_all');
+  assert.equal(cleared.status, 409);
+  assert.equal(cleared.json.error, 'refusing_to_clear_unrecovered_d1_scan_events');
+  assert.deepEqual(await storage.get(firstRetryKey), retry);
+  assert.equal(storage.alarmAt, Date.now() + 10000);
+  t.mock.timers.setTime(storage.alarmAt);
+  await restarted.alarm();
+  assert.equal((await storage.get(firstRetryKey)).attempts, 2);
+  assert.equal(storage.alarmAt, Date.now() + 20000);
+
+  recoverD1 = true;
+  t.mock.timers.setTime(storage.alarmAt);
+  await restarted.alarm();
+  assert.equal(await storage.get(firstRetryKey), undefined);
+  const recovered = await storage.get(firstReceiptKey);
+  assert.equal(recovered.d1_ok, true);
+  assert.equal(recovered.d1_status, 'recovered');
+  assert.equal(recovered.retry_count, 3);
+  assert.equal(recovered.d1_inserted_on_retry, 1);
+  assert.equal(batch.mock.callCount(), 4);
+  assert.equal(gasRequests.length, 1);
+  assert.equal((await doPost(restarted, '/clear_all')).json.cleared, true);
+});
+
+test('LogBufferDO keeps the original batch queued when the receipt transaction fails', async t => {
+  const { obj, storage, gasRequests } = await logBufferFixture(t, {
+    gas: () => ({ ok: true, appended: 2 }),
+    d1: () => { throw new Error('synthetic D1 failure'); }
+  });
+  await doPost(obj, '/enqueue', logRow('rollback-a'));
+  await doPost(obj, '/enqueue', logRow('rollback-b'));
+  const queued = await storage.list({ prefix: 'q:' });
+  storage.failNextCommit = true;
+
+  const { json } = await doPost(obj, '/flush');
+  assert.equal(json.error, 'scan_receipt_transaction_failed');
+  assert.deepEqual(gasRequests[0].rows.map(row => row.log_id), ['rollback-a', 'rollback-b']);
+  assert.equal(storage.commits.length, 0);
+  assert.deepEqual(await storage.list({ prefix: 'q:' }), queued);
+  assert.equal(await storage.get(firstReceiptKey), undefined);
+  assert.equal(await storage.get(firstRetryKey), undefined);
+  assert.equal(storage.alarmAt, Date.now() + 10000);
+});
+
+test('LogBufferDO coalesces flush and alarm while D1-only delivery retries AM_Att_Only independently', async t => {
+  const entered = Promise.withResolvers();
+  const release = Promise.withResolvers();
+  let acceptAM = false;
+  const { obj, restart, storage, gasRequests, batch } = await logBufferFixture(t, {
+    d1Only: true,
+    d1: async statements => {
+      entered.resolve();
+      await release.promise;
+      return d1Inserted(statements);
+    },
+    gas: ({ rows }) => ({ ok: true, received: rows.length, accepted: acceptAM ? rows.length : 0 })
+  });
+  await doPost(obj, '/enqueue', logRow('morning', { location: 'Front Entrance (Morning)' }));
+  await doPost(obj, '/enqueue', logRow('other-location'));
+
+  const flush = doPost(obj, '/flush');
+  await entered.promise;
+  const otherFlush = doPost(obj, '/flush');
+  const alarm = obj.alarm();
+  await new Promise(resolve => setImmediate(resolve));
+  release.resolve();
+  const [{ json }, other] = await Promise.all([flush, otherFlush, alarm]);
+  assert.deepEqual(other.json, json);
+  assert.equal(json.appended, 2);
+  assert.equal(json.am_status, 'retry_scheduled');
+  assert.equal(json.scan_storage, 'd1_only');
+  assert.deepEqual(storage.commits[0], [
+    ['put', firstReceiptKey], ['put', firstAMKey],
+    ['delete', firstQueueKey], ['delete', 'q:000000000002']
+  ]);
+  assert.equal((await storage.list({ prefix: 'q:' })).size, 0);
+  const outbox = await storage.get(firstAMKey);
+  assert.equal(outbox.attempts, 1);
+  assert.equal(outbox.receipt_key, firstReceiptKey);
+  assert.deepEqual(outbox.rows.map(row => row.log_id), ['morning']);
+  assert.equal((await storage.get(firstReceiptKey)).am_status, 'pending_retry');
+  assert.equal(storage.alarmAt, Date.now() + 10000);
+
+  acceptAM = true;
+  t.mock.timers.setTime(storage.alarmAt);
+  await restart().alarm();
+  assert.equal(await storage.get(firstAMKey), undefined);
+  assert.equal((await storage.get(firstReceiptKey)).am_status, 'succeeded');
+  assert.equal(batch.mock.callCount(), 1);
+  assert.deepEqual(gasRequests, [
+    { action: 'am_att_only_batch', rows: outbox.rows },
+    { action: 'am_att_only_batch', rows: outbox.rows }
+  ]);
+});
+
+test('LogBufferDO leaves all D1-only queue rows in place on partial acknowledgment', async t => {
+  const { obj, storage, mockFetch, batch } = await logBufferFixture(t, {
+    d1Only: true, d1: d1Inserted
+  });
+  await doPost(obj, '/enqueue', logRow('accepted', { location: 'Front Entrance (Morning)' }));
+  // The real D1 normalizer skips a row with no scan code.
+  await doPost(obj, '/enqueue', logRow('unacknowledged', { code: '' }));
+  const queued = await storage.list({ prefix: 'q:' });
+
+  const { json } = await doPost(obj, '/flush');
+  assert.equal(json.error, 'scan_d1_write_failed');
+  assert.equal(json.queued, 2);
+  assert.equal(batch.mock.callCount(), 1);
+  const [statements] = batch.mock.calls[0].arguments;
+  assert.deepEqual(statements.map(s => s.args[0]), ['accepted']);
+  assert.deepEqual(await storage.list({ prefix: 'q:' }), queued);
+  assert.equal(storage.commits.length, 0);
+  assert.equal(mockFetch.mock.callCount(), 0);
+  assert.equal(storage.alarmAt, Date.now() + 10000);
 });
 
 

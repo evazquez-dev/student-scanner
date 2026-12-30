@@ -8,6 +8,7 @@ const read = (rel) => fs.readFileSync(path.join(ROOT, rel), 'utf8');
 const exists = (rel) => fs.existsSync(path.join(ROOT, rel));
 
 const worker = read('cf-redcake/red-cake-77d5/src/worker.js');
+const logBuffer = read('cf-redcake/red-cake-77d5/src/durable-objects/log-buffer.js');
 const behavior = read('cf-redcake/red-cake-77d5/src/routes/behavior-legacy.js');
 const incidentRoute = read('cf-redcake/red-cake-77d5/src/routes/incidents.js');
 const incidentService = read('cf-redcake/red-cake-77d5/src/services/incidents.js');
@@ -25,7 +26,7 @@ test('Worker exposes a persistent global system mode with practice scoping and p
 test('Practice queue records are immutable and queue flushers refuse external persistence', () => {
   assert.match(worker, /practice:\s*isPracticeMode_\(env\)/);
   assert.match(worker, /practice_day:\s*isPracticeMode_\(env\)\s*\?\s*practiceDate_\(env\)/);
-  assert.match(worker, /rows\.some\(\(row\)\s*=>\s*row\?\.practice\s*===\s*true\)/);
+  assert.match(logBuffer, /rows\.some\(\(row\)\s*=>\s*row\?\.practice\s*===\s*true\)/);
   assert.match(worker, /events\.some\(\(ev\)\s*=>\s*ev\?\.practice\s*===\s*true\)/);
   assert.match(worker, /if \(isPracticeMode_\(env\)\)[\s\S]{0,500}skipped_external:\s*true/);
 });
@@ -120,7 +121,7 @@ test('Practice operational history reads are isolated from live GAS history', ()
 test('Practice scans and behaviors remain queryable for the current practice day', () => {
   assert.match(worker, /persistPracticeScanLog_/);
   assert.match(worker, /practiceScanRecordFromLogRow_/);
-  assert.match(worker, /path === "\/query"[\s\S]{0,650}practiceScanRecordFromLogRow_/);
+  assert.match(logBuffer, /path === "\/query"[\s\S]{0,650}practiceScanRecordFromLogRow_/);
   assert.match(behavior, /putPracticeRecord_\(env, "behavior", practiceBehavior/);
   assert.match(worker, /path === "\/list_all"[\s\S]{0,700}sanitizeBehaviorLogCacheEntry_/);
 });

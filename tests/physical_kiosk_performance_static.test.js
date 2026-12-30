@@ -64,7 +64,7 @@ test('confirmed logging keeps durable acknowledgement on the critical path but d
   assert.match(enqueue, /deferEnrichment = false/);
   assert.match(enqueue, /if \(!deferEnrichment \|\| isPracticeMode_\(env\)\)/);
 
-  const logDo = between(worker, 'var LogBufferDO = class', 'var FidelityEventBufferDO = class');
+  const logDo = fs.readFileSync(path.join(root, 'cf-redcake', 'red-cake-77d5', 'src', 'durable-objects', 'log-buffer.js'), 'utf8');
   assert.match(logDo, /const preparedRows = \[\]/);
   assert.match(logDo, /await enrichLogPayload_\(this\.env, prepared\)/);
 
