@@ -8,6 +8,7 @@ const read = (rel) => fs.readFileSync(path.join(ROOT, rel), 'utf8');
 const exists = (rel) => fs.existsSync(path.join(ROOT, rel));
 
 const worker = read('cf-redcake/red-cake-77d5/src/worker.js');
+const behavior = read('cf-redcake/red-cake-77d5/src/routes/behavior-legacy.js');
 const incidentRoute = read('cf-redcake/red-cake-77d5/src/routes/incidents.js');
 const incidentService = read('cf-redcake/red-cake-77d5/src/services/incidents.js');
 const studentScansService = read('cf-redcake/red-cake-77d5/src/services/student-scans.js');
@@ -111,7 +112,8 @@ test('Standalone GAS operational write entrypoints check practice mode', () => {
 test('Practice operational history reads are isolated from live GAS history', () => {
   assert.match(studentScansService, /allPracticeRows[\s\S]{0,1400}history_scope: 'practice_today_only'/);
   assert.match(studentScansService, /action: 'scans_query'/);
-  assert.match(worker, /path === "\/admin\/behavior\/list"[\s\S]{0,500}isPracticeMode_\(env\)[\s\S]{0,250}buildPracticeBehaviorList_/);
+  assert.match(worker, /path === "\/admin\/behavior\/list"[\s\S]{0,500}return await handleLegacyBehaviorList\(/);
+  assert.match(behavior, /function handleLegacyBehaviorList\([\s\S]{0,500}isPracticeMode_\(env\)[\s\S]{0,250}buildPracticeBehaviorList_/);
   assert.match(worker, /path === "\/admin\/communications\/student"[\s\S]{0,1000}history_scope: "practice_today_only"/);
 });
 
@@ -119,12 +121,12 @@ test('Practice scans and behaviors remain queryable for the current practice day
   assert.match(worker, /persistPracticeScanLog_/);
   assert.match(worker, /practiceScanRecordFromLogRow_/);
   assert.match(worker, /path === "\/query"[\s\S]{0,650}practiceScanRecordFromLogRow_/);
-  assert.match(worker, /putPracticeRecord_\(env, "behavior", practiceBehavior/);
+  assert.match(behavior, /putPracticeRecord_\(env, "behavior", practiceBehavior/);
   assert.match(worker, /path === "\/list_all"[\s\S]{0,700}sanitizeBehaviorLogCacheEntry_/);
 });
 
 test('Practice behavior edits persist only in practice storage', () => {
   assert.match(worker, /async function updatePracticeBehavior_/);
   assert.match(worker, /await env\.ROSTER\.put\(key, JSON\.stringify\(next\), practicePutOptions_\(env\)\)/);
-  assert.match(worker, /Practice behavior updated for today only/);
+  assert.match(behavior, /Practice behavior updated for today only/);
 });

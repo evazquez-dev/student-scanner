@@ -3,6 +3,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const root = path.resolve(__dirname, '..');
 const worker = fs.readFileSync(path.resolve(root, '../cf-redcake/red-cake-77d5/src/worker.js'), 'utf8');
+const behavior = fs.readFileSync(path.resolve(root, '../cf-redcake/red-cake-77d5/src/routes/behavior-legacy.js'), 'utf8');
 const contacts = fs.readFileSync(path.join(root, 'admin/student_contacts.js'), 'utf8');
 const nightly = fs.readFileSync(path.resolve(root, '../Google Apps Script/clasp-projects/powerschool-nightly-sync/code.js'), 'utf8');
 
@@ -10,7 +11,7 @@ assert.match(worker, /CONTACT_CACHE_META_KEY/);
 assert.match(worker, /path === "\/internal\/contact-cache\/push"/);
 assert.match(worker, /path === "\/internal\/contact-cache\/commit"/);
 assert.match(worker, /getContactCacheStudent_\(env, studentNumber/);
-assert.match(worker, /cache_source: "worker_kv_daily_snapshot"/);
+assert.match(behavior, /cache_source: "worker_kv_daily_snapshot"/);
 assert.match(worker, /BEHAVIOR_MENU_CACHE_KEY/);
 assert.match(worker, /refreshBehaviorMenuCache_\(env, getNYCDate\(\)\)/);
 
@@ -19,9 +20,10 @@ const contactsFast = worker.indexOf('getContactCacheStudent_(env, studentNumber'
 const contactsGas = worker.indexOf('action: "contact_list"', contactsRoute);
 assert(contactsRoute >= 0 && contactsFast > contactsRoute && contactsGas > contactsFast, 'Contact KV fast path must run before GAS fallback');
 
-const menuRoute = worker.indexOf('if (path === "/admin/behavior/menu")');
-const menuKv = worker.indexOf('env.ROSTER.get(BEHAVIOR_MENU_CACHE_KEY', menuRoute);
-const menuRefresh = worker.indexOf('refreshBehaviorMenuCache_(env, nyDate)', menuRoute);
+assert.match(worker, /if \(path === "\/admin\/behavior\/menu"\)[\s\S]{0,500}return await handleLegacyBehaviorMenu\(/);
+const menuRoute = behavior.indexOf('export async function handleLegacyBehaviorMenu(');
+const menuKv = behavior.indexOf('env.ROSTER.get(BEHAVIOR_MENU_CACHE_KEY', menuRoute);
+const menuRefresh = behavior.indexOf('refreshBehaviorMenuCache_(env, nyDate)', menuRoute);
 assert(menuRoute >= 0 && menuKv > menuRoute && menuRefresh > menuKv, 'Behavior menu KV fast path must run before GAS refresh');
 
 assert.match(nightly, /Configure Worker contact-cache secret/);
