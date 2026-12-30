@@ -4,6 +4,8 @@ import { readFileSync } from 'node:fs';
 
 // File-relative URL imports make these tests independent of process.cwd.
 const worker = readFileSync(new URL('../../cf-redcake/red-cake-77d5/src/worker.js', import.meta.url), 'utf8');
+const fidelityBufferDO = readFileSync(new URL('../../cf-redcake/red-cake-77d5/src/durable-objects/fidelity-event-buffer.js', import.meta.url), 'utf8');
+const fidelityEvents = readFileSync(new URL('../../cf-redcake/red-cake-77d5/src/services/fidelity-events.js', import.meta.url), 'utf8');
 const classSessionDO = readFileSync(new URL('../../cf-redcake/red-cake-77d5/src/durable-objects/class-session.js', import.meta.url), 'utf8');
 const visitorDeskDO = readFileSync(new URL('../../cf-redcake/red-cake-77d5/src/durable-objects/visitor-desk.js', import.meta.url), 'utf8');
 const index = readFileSync(new URL('../../cf-redcake/red-cake-77d5/src/index.js', import.meta.url), 'utf8');
@@ -44,9 +46,10 @@ test('SAFETY: D1 Fidelity endpoints stay modularly owned before legacy fallback'
 test('SAFETY: shared state, incident config, and scheduled Worker behavior survive', () => {
   assert.match(classSessionDO, /export class ClassSessionDO\b/);
   assert.match(visitorDeskDO, /return class VisitorDeskDO\b/);
+  assert.match(fidelityBufferDO, /return class FidelityEventBufferDO\b/);
+  assert.match(fidelityEvents, /__EAGLENEST_FIDELITY_D1_V2__/);
+  assert.match(worker, /const FidelityEventBufferDO = createFidelityEventBufferDO\(deliverFidelityEvents\)/);
   for (const symbol of [
-    '__EAGLENEST_FIDELITY_D1_V2__',
-    'var FidelityEventBufferDO = class',
     'const StudentLocationDO = createStudentLocationDO(',
     'async scheduled(event, env, ctx)',
     'if (path === "/admin/incident/config")',

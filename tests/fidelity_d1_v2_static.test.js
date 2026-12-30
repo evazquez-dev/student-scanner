@@ -7,6 +7,7 @@ const root = path.resolve(__dirname, '..', '..');
 const migration = fs.readFileSync(path.join(root, 'cf-redcake', 'red-cake-77d5', 'migrations', '0003_fidelity_v2.sql'), 'utf8');
 const service = fs.readFileSync(path.join(root, 'cf-redcake', 'red-cake-77d5', 'src', 'services', 'fidelity-d1.js'), 'utf8');
 const route = fs.readFileSync(path.join(root, 'cf-redcake', 'red-cake-77d5', 'src', 'routes', 'fidelity-dashboard.js'), 'utf8');
+const events = fs.readFileSync(path.join(root, 'cf-redcake', 'red-cake-77d5', 'src', 'services', 'fidelity-events.js'), 'utf8');
 const worker = fs.readFileSync(path.join(root, 'cf-redcake', 'red-cake-77d5', 'src', 'worker.js'), 'utf8');
 const index = fs.readFileSync(path.join(root, 'cf-redcake', 'red-cake-77d5', 'src', 'index.js'), 'utf8');
 const html = fs.readFileSync(path.join(root, 'student-scanner', 'admin', 'fidelity.html'), 'utf8');
@@ -20,8 +21,8 @@ test('fidelity v2 migration stores compact state, daily aggregates, and exceptio
 });
 
 test('worker fidelity sink writes to D1 rather than Fidelity GAS', () => {
-  assert.match(worker, /FIDELITY_D1_V2_RUNTIME_BRIDGE/);
-  assert.match(worker, /fidelityD1IngestEvents_/);
+  assert.match(events, /FIDELITY_D1_V2_RUNTIME_BRIDGE/);
+  assert.match(events, /return fidelityD1IngestEvents_\(env, events\)/);
   assert.match(worker, /fidelityD1SyncExpectedRoomPeriods_/);
   assert.match(worker, /fidelityD1PruneReceipts_/);
   assert.doesNotMatch(worker, /from ['"]\.\/services\/fidelity-d1\.js['"]/);

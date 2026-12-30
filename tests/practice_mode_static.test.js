@@ -10,6 +10,7 @@ const exists = (rel) => fs.existsSync(path.join(ROOT, rel));
 const worker = read('cf-redcake/red-cake-77d5/src/worker.js');
 const scanLog = read('cf-redcake/red-cake-77d5/src/services/scan-log.js');
 const logBuffer = read('cf-redcake/red-cake-77d5/src/durable-objects/log-buffer.js');
+const fidelityBuffer = read('cf-redcake/red-cake-77d5/src/durable-objects/fidelity-event-buffer.js');
 const behavior = read('cf-redcake/red-cake-77d5/src/routes/behavior-legacy.js');
 const incidentRoute = read('cf-redcake/red-cake-77d5/src/routes/incidents.js');
 const incidentService = read('cf-redcake/red-cake-77d5/src/services/incidents.js');
@@ -28,7 +29,7 @@ test('Practice queue records are immutable and queue flushers refuse external pe
   assert.match(scanLog, /practice:\s*isPracticeMode_\(env\)/);
   assert.match(scanLog, /practice_day:\s*isPracticeMode_\(env\)\s*\?\s*practiceDate_\(env\)/);
   assert.match(logBuffer, /rows\.some\(\(row\)\s*=>\s*row\?\.practice\s*===\s*true\)/);
-  assert.match(worker, /events\.some\(\(ev\)\s*=>\s*ev\?\.practice\s*===\s*true\)/);
+  assert.match(fidelityBuffer, /events\.some\(\(ev\)\s*=>\s*ev\?\.practice\s*===\s*true\)/);
   assert.match(worker, /if \(isPracticeMode_\(env\)\)[\s\S]{0,500}skipped_external:\s*true/);
 });
 

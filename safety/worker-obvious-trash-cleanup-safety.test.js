@@ -4,6 +4,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 
 const ROOT = path.resolve(__dirname, '..', '..');
+const fidelityEvents = fs.readFileSync(path.join(ROOT, 'cf-redcake/red-cake-77d5/src/services/fidelity-events.js'), 'utf8');
 const worker = fs.readFileSync(path.join(ROOT, 'cf-redcake/red-cake-77d5/src/worker.js'), 'utf8');
 const meetingPreview = fs.readFileSync(path.join(ROOT, 'cf-redcake/red-cake-77d5/src/services/attendance-meeting-preview.js'), 'utf8');
 const wrangler = fs.readFileSync(path.join(ROOT, 'cf-redcake/red-cake-77d5/wrangler.jsonc'), 'utf8');
@@ -52,7 +53,7 @@ test('proven zero-caller Fidelity, bell, push, and scan-correction helpers stay 
     assert.equal(worker.includes(name), false, `${name} returned to worker.js`);
   }
   // Active Fidelity ingestion/scoring and attendance bell resolution remain.
-  assert.match(worker, /function captureFidelityEvents_/);
+  assert.match(fidelityEvents, /function captureFidelityEvents_/);
   assert.doesNotMatch(worker, /function fetchFidelityRangeDashboardFromGas_/);
   assert.match(worker, /function effectiveBellScheduleForDateISO/);
 });
