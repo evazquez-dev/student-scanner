@@ -5,6 +5,7 @@ const path = require('node:path');
 
 const ROOT = path.resolve(__dirname, '..', '..');
 const worker = fs.readFileSync(path.join(ROOT, 'cf-redcake/red-cake-77d5/src/worker.js'), 'utf8');
+const attendance = fs.readFileSync(path.join(ROOT, 'cf-redcake/red-cake-77d5/src/durable-objects/attendance.js'), 'utf8');
 const teacherClassSession = fs.readFileSync(path.join(ROOT, 'cf-redcake/red-cake-77d5/src/routes/teacher-class-session.js'), 'utf8');
 const teacherSubmit = fs.readFileSync(path.join(ROOT, 'cf-redcake/red-cake-77d5/src/routes/teacher-attendance-submit.js'), 'utf8');
 const teacher = fs.readFileSync(path.join(ROOT, 'student-scanner/admin/teacher_attendance.js'), 'utf8');
@@ -27,7 +28,7 @@ test('Arrival Window permits positive early evidence but does not start OUT-from
   assert.match(teacherRead, /defaultOutSinceISO = phase === 'active' || phase === 'past'/);
   assert.match(worker, /if \(ctx\?\.mode === "transition" && String\(ctx\.next\?\.id \?\? ""\) === id\) return "arrival"/);
   assert.match(teacherSubmit, /arrivalWindow: isArrivalPeriodSubmit/);
-  assert.match(worker, /preserveArrivalObservation/);
+  assert.match(attendance, /preserveArrivalObservation/);
 });
 
 test('future periods are selectable for roster viewing but attendance controls remain read-only', () => {

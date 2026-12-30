@@ -4,6 +4,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const ROOT = path.resolve(__dirname, '..', '..');
 const worker = fs.readFileSync(path.join(ROOT, 'cf-redcake/red-cake-77d5/src/worker.js'), 'utf8');
+const attendance = fs.readFileSync(path.join(ROOT, 'cf-redcake/red-cake-77d5/src/durable-objects/attendance.js'), 'utf8');
 const studentLocationPhonePass = fs.readFileSync(path.join(ROOT, 'cf-redcake/red-cake-77d5/src/durable-objects/student-location-phone-pass.js'), 'utf8');
 const staffPull = fs.readFileSync(path.join(ROOT, 'cf-redcake/red-cake-77d5/src/durable-objects/student-location-staff-pull.js'), 'utf8');
 const teacherClassSession = fs.readFileSync(path.join(ROOT, 'cf-redcake/red-cake-77d5/src/routes/teacher-class-session.js'), 'utf8');
@@ -61,9 +62,9 @@ test('Phone Pass separates sent-to-pickup from physical pickup and both are stud
 });
 
 test('Teacher Late preserves earlier real late scan evidence while teacher-only Late remains emulated', () => {
-  assert.match(worker, /preservePhysicalLate/);
-  assert.match(worker, /prev\?\.emulatedScan !== true/);
-  assert.match(worker, /computeEmulatedScanISO/);
+  assert.match(attendance, /preservePhysicalLate/);
+  assert.match(attendance, /prev\?\.emulatedScan !== true/);
+  assert.match(attendance, /computeEmulatedScanISO/);
 });
 
 

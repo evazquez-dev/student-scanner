@@ -6,6 +6,7 @@ const path = require('node:path');
 const root = path.resolve(__dirname, '..', '..');
 const html = fs.readFileSync(path.join(root, 'student-scanner', 'index.html'), 'utf8');
 const worker = fs.readFileSync(path.join(root, 'cf-redcake', 'red-cake-77d5', 'src', 'worker.js'), 'utf8');
+const attendance = fs.readFileSync(path.join(root, 'cf-redcake', 'red-cake-77d5', 'src', 'durable-objects', 'attendance.js'), 'utf8');
 
 function between(src, start, end) {
   const a = src.indexOf(start);
@@ -60,7 +61,7 @@ test('Worker is authoritative for scan interpretation and protects stale/duplica
 });
 
 test('attendance replay is one-way: earlier Present may improve Late but cannot worsen Present', () => {
-  const record = between(worker, 'if (path === "/record" && req.method === "POST")', 'if (path === "/override"');
+  const record = between(attendance, 'if (path === "/record" && req.method === "POST")', 'if (path === "/return_correction"');
   assert.match(record, /isEarlierEvidence/);
   assert.match(record, /incomingCode === "P" && \(effectiveCode === "L" \|\| effectiveCode === "EL"\)/);
   assert.doesNotMatch(record, /effectiveCode === "P"[^\n]*incomingCode === "L"/);
