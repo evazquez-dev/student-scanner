@@ -6,15 +6,17 @@ const path = require('node:path');
 const ROOT = path.resolve(__dirname, '..', '..');
 const read = (rel) => fs.readFileSync(path.join(ROOT, rel), 'utf8');
 const worker = read('cf-redcake/red-cake-77d5/src/worker.js');
+const liveSchedule = read('cf-redcake/red-cake-77d5/src/routes/my-schedule-live.js');
 const adminSessionService = read('cf-redcake/red-cake-77d5/src/services/admin-session.js');
 
 test('My Schedule uses exact staff Teacher Assignments Match and daily teacher room-period data', () => {
-  assert.match(worker, /async function buildMyScheduleState_/);
-  assert.match(worker, /staff_mapping_by_email/);
-  assert.match(worker, /teacher_assignment_match/);
-  assert.match(worker, /by_room_period_section/);
-  assert.match(worker, /schedule_stale/);
+  assert.match(liveSchedule, /async function buildMyScheduleState_/);
+  assert.match(liveSchedule, /staff_mapping_by_email/);
+  assert.match(liveSchedule, /teacher_assignment_match/);
+  assert.match(liveSchedule, /by_room_period_section/);
+  assert.match(liveSchedule, /schedule_stale/);
   assert.match(worker, /path === "\/admin\/my_schedule"/);
+  assert.match(worker, /await buildMyScheduleState_\(env, who, myScheduleLiveDeps\)/);
 });
 
 test('My Schedule page highlights current period and links directly to Teacher Attendance room and period', () => {
@@ -35,7 +37,7 @@ test('My Schedule page highlights current period and links directly to Teacher A
 
 test('My Schedule is available to regular staff and remains a live reference in Practice Mode', () => {
   assert.match(adminSessionService, /my_schedule:\s*true/);
-  assert.match(worker, /practice:\s*isPracticeMode_\(env\)/);
+  assert.match(liveSchedule, /practice:\s*isPracticeMode_\(env\)/);
   const nav = read('student-scanner/admin/nav.js');
   assert.match(nav, /my_schedule:\s*true/);
   assert.match(nav, /PRACTICE MODE/);
