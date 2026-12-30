@@ -8,7 +8,7 @@ const read=(rel)=>fs.readFileSync(path.join(ROOT,rel),'utf8');
 
 const route=read('cf-redcake/red-cake-77d5/src/routes/phone-pass.js');
 const service=read('cf-redcake/red-cake-77d5/src/services/phone-pass.js');
-const worker=read('cf-redcake/red-cake-77d5/src/worker.js');
+const studentLocationPhonePass=read('cf-redcake/red-cake-77d5/src/durable-objects/student-location-phone-pass.js');
 const ui=read('student-scanner/admin/phone_pass.js');
 
 test('SAFETY: grant-only teachers request pickup instead of marking phone physically out',()=>{
@@ -26,8 +26,8 @@ test('SAFETY: Admin and Office Staff retain physical-pickup confirmation mode',(
 });
 
 test('SAFETY: kiosk pickup keeps the original requester attribution',()=>{
-  assert.match(worker,/phone_pickup_requested_by_email = prev\.phone_pickup_requested_by_email \|\| null/);
-  assert.match(worker,/phone_pickup_requested_at = prev\.phone_pickup_requested_at \|\| null/);
+  assert.match(studentLocationPhonePass,/phone_pickup_requested_by_email = prev\.phone_pickup_requested_by_email \|\| null/);
+  assert.match(studentLocationPhonePass,/phone_pickup_requested_at = prev\.phone_pickup_requested_at \|\| null/);
 });
 
 test('SAFETY: a teacher can still manage a phone after the kiosk confirms pickup',()=>{

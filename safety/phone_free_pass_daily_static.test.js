@@ -10,6 +10,7 @@ const service = read('cf-redcake/red-cake-77d5/src/services/phone-free-pass.js')
 const route = read('cf-redcake/red-cake-77d5/src/routes/phone-free-pass.js');
 const kiosk = read('cf-redcake/red-cake-77d5/src/services/phone-kiosk.js');
 const worker = read('cf-redcake/red-cake-77d5/src/worker.js');
+const studentLocationPhonePass = read('cf-redcake/red-cake-77d5/src/durable-objects/student-location-phone-pass.js');
 const index = read('cf-redcake/red-cake-77d5/src/index.js');
 const nav = read('student-scanner/admin/nav.js');
 const page = read('student-scanner/admin/phone_free_pass.js');
@@ -33,15 +34,18 @@ test('SAFETY: free pickup is kiosk fallback only when no normal phone flow exist
 });
 
 test('SAFETY: confirmed free pickup is consumed atomically in StudentLocationDO', () => {
-  assert.match(worker, /const freePass = body\.free_pass === true/);
-  assert.match(worker, /phone_free_pass_used_date/);
-  assert.match(worker, /phone_free_pass_already_used_today/);
-  assert.match(worker, /phone_free_pass_not_eligible_today/);
-  assert.match(worker, /phone_pickup_request_exists/);
+  assert.match(studentLocationPhonePass, /const freePass = body\.free_pass === true/);
+  assert.match(studentLocationPhonePass, /phone_free_pass_used_date/);
+  assert.match(studentLocationPhonePass, /phone_free_pass_already_used_today/);
+  assert.match(studentLocationPhonePass, /phone_free_pass_not_eligible_today/);
+  assert.match(studentLocationPhonePass, /phone_pickup_request_exists/);
 });
 
 test('SAFETY: return does not clear the daily free-pass used marker', () => {
-  const returnBlock = worker.slice(worker.indexOf('} else if (action === "return" || action === "retroactive_return")'), worker.indexOf('// EAGLENEST_PHONE_PASS_RETROACTIVE_RETURN_V1'));
+  const end = studentLocationPhonePass.indexOf('// EAGLENEST_PHONE_PASS_RETROACTIVE_RETURN_V1');
+  const start = studentLocationPhonePass.lastIndexOf('} else if (action === "return" || action === "retroactive_return")', end);
+  assert.ok(start >= 0 && end > start, 'Phone Pass return block not found');
+  const returnBlock = studentLocationPhonePass.slice(start, end);
   assert.doesNotMatch(returnBlock, /phone_free_pass_used_date\s*=\s*null/);
   assert.match(returnBlock, /phone_free_pass_returned_at/);
 });

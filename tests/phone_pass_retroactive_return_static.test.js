@@ -6,7 +6,7 @@ const path = require('node:path');
 const ROOT = path.resolve(__dirname, '..', '..');
 const route = fs.readFileSync(path.join(ROOT, 'cf-redcake/red-cake-77d5/src/routes/phone-pass.js'), 'utf8');
 const service = fs.readFileSync(path.join(ROOT, 'cf-redcake/red-cake-77d5/src/services/phone-pass.js'), 'utf8');
-const worker = fs.readFileSync(path.join(ROOT, 'cf-redcake/red-cake-77d5/src/worker.js'), 'utf8');
+const studentLocationPhonePass = fs.readFileSync(path.join(ROOT, 'cf-redcake/red-cake-77d5/src/durable-objects/student-location-phone-pass.js'), 'utf8');
 const frontend = fs.readFileSync(path.join(ROOT, 'student-scanner/admin/phone_pass_return_actions.js'), 'utf8');
 
 test('retroactive Phone Pass return is an Access-Control guarded final-return mutation', () => {
@@ -23,21 +23,16 @@ test('retroactive Phone Pass return is an Access-Control guarded final-return mu
 });
 
 test('retroactive return closes phone workflow but never rewrites live-location evidence', () => {
-  const start = worker.indexOf('if (path === "/phone_pass")');
-  const end = worker.indexOf('if (path === "/update")', start);
-  assert.ok(start >= 0 && end > start, 'Phone Pass DO block not found');
-  const block = worker.slice(start, end);
-
-  assert.match(block, /"retroactive_return"/);
-  assert.match(block, /const preserveLiveLocation = action === "retroactive_return"/);
-  assert.match(block, /if \(!preserveLiveLocation && !physicalSuperseded\)/);
-  assert.match(block, /phone_out = false/);
-  assert.match(block, /phone_returned_at = whenISO/);
-  assert.match(block, /phone_return_mode = action === "retroactive_return" \? "retroactive" : "live"/);
+  assert.match(studentLocationPhonePass, /"retroactive_return"/);
+  assert.match(studentLocationPhonePass, /const preserveLiveLocation = action === "retroactive_return"/);
+  assert.match(studentLocationPhonePass, /if \(!preserveLiveLocation && !physicalSuperseded\)/);
+  assert.match(studentLocationPhonePass, /phone_out = false/);
+  assert.match(studentLocationPhonePass, /phone_returned_at = whenISO/);
+  assert.match(studentLocationPhonePass, /phone_return_mode = action === "retroactive_return" \? "retroactive" : "live"/);
   // V2 permits physical checkout only for a guarded office popup handoff.
-  assert.match(block, /live_location_unchanged: preserveLiveLocation && !popupCheckout/);
-  assert.match(block, /physical_applied: popupCheckout \|\| \(!preserveLiveLocation && !physicalSuperseded\)/);
-  assert.match(block, /const popupCheckout = officeGuard\?\.popup === true/);
+  assert.match(studentLocationPhonePass, /live_location_unchanged: preserveLiveLocation && !popupCheckout/);
+  assert.match(studentLocationPhonePass, /physical_applied: popupCheckout \|\| \(!preserveLiveLocation && !physicalSuperseded\)/);
+  assert.match(studentLocationPhonePass, /const popupCheckout = officeGuard\?\.popup === true/);
 });
 
 test('retroactive service path is audit-only and reports no physical mutation', () => {

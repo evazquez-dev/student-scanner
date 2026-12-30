@@ -8,6 +8,7 @@ const index = fs.readFileSync(path.join(ROOT, 'cf-redcake/red-cake-77d5/src/inde
 const route = fs.readFileSync(path.join(ROOT, 'cf-redcake/red-cake-77d5/src/routes/phone-pass.js'), 'utf8');
 const service = fs.readFileSync(path.join(ROOT, 'cf-redcake/red-cake-77d5/src/services/phone-pass.js'), 'utf8');
 const worker = fs.readFileSync(path.join(ROOT, 'cf-redcake/red-cake-77d5/src/worker.js'), 'utf8');
+const studentLocationPhonePass = fs.readFileSync(path.join(ROOT, 'cf-redcake/red-cake-77d5/src/durable-objects/student-location-phone-pass.js'), 'utf8');
 const hallwayState = fs.readFileSync(path.join(ROOT, 'cf-redcake/red-cake-77d5/src/routes/hallway-state.js'), 'utf8');
 const earlyDismissalRoute = fs.readFileSync(path.join(ROOT, 'cf-redcake/red-cake-77d5/src/routes/early-dismissal.js'), 'utf8');
 const accessRoute = fs.readFileSync(path.join(ROOT, 'cf-redcake/red-cake-77d5/src/routes/access-management.js'), 'utf8');
@@ -98,10 +99,10 @@ test('Early Dismissal consumes extracted Phone Pass context directly', () => {
 test('Phone Pass state is atomic, date-independent, and physical-evidence ordered', () => {
   assert.match(service, /https:\/\/student-loc\/phone_pass/);
   assert.doesNotMatch(service, /https:\/\/student-loc\/update/);
-  assert.match(worker, /phone_state_date/);
+  assert.match(studentLocationPhonePass, /phone_state_date/);
   assert.match(service, /phoneStateDate\(state\)/);
-  assert.match(worker, /physical_superseded/);
-  assert.match(worker, /locationEvidenceTimestamp_\(prev\)/);
+  assert.match(studentLocationPhonePass, /physical_superseded/);
+  assert.match(studentLocationPhonePass, /locationEvidenceTimestamp_\(prev\)/);
 });
 
 test('Phone Pass Arrival Window and physical classroom return are ClassSession-owned', () => {

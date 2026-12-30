@@ -4,6 +4,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const ROOT = path.resolve(__dirname, '..', '..');
 const worker = fs.readFileSync(path.join(ROOT, 'cf-redcake/red-cake-77d5/src/worker.js'), 'utf8');
+const studentLocationPhonePass = fs.readFileSync(path.join(ROOT, 'cf-redcake/red-cake-77d5/src/durable-objects/student-location-phone-pass.js'), 'utf8');
 const staffPull = fs.readFileSync(path.join(ROOT, 'cf-redcake/red-cake-77d5/src/durable-objects/student-location-staff-pull.js'), 'utf8');
 const teacherClassSession = fs.readFileSync(path.join(ROOT, 'cf-redcake/red-cake-77d5/src/routes/teacher-class-session.js'), 'utf8');
 const afterSchoolRoomAttendance = fs.readFileSync(path.join(ROOT, 'cf-redcake/red-cake-77d5/src/routes/after-school-room-attendance.js'), 'utf8');
@@ -52,8 +53,8 @@ test('Phone Pass separates sent-to-pickup from physical pickup and both are stud
   assert.match(phone, /action = sentByTeacher \? 'send_to_pickup' : 'pickup'/);
   assert.match(phone, /location = sentByTeacher \? 'Hallway' : PHONE_LOCATION/);
   assert.match(phone, /https:\/\/student-loc\/phone_pass/);
-  assert.match(worker, /physicalSource = "phone_pass_pickup"/);
-  assert.match(worker, /targetLabel = "Cellphone Locker"/);
+  assert.match(studentLocationPhonePass, /physicalSource = "phone_pass_pickup"/);
+  assert.match(studentLocationPhonePass, /targetLabel = "Cellphone Locker"/);
   assert.match(phone, /projectPhoneAwayEvidence/);
   assert.match(teacher, /Send Student to Pickup Phone/);
   assert.match(teacher, /Send Student to Return Phone/);
