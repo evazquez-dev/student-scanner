@@ -4,6 +4,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const ROOT = path.resolve(__dirname, '..', '..');
 const worker = fs.readFileSync(path.join(ROOT, 'cf-redcake/red-cake-77d5/src/worker.js'), 'utf8');
+const liveLocationUpdate = fs.readFileSync(path.join(ROOT, 'cf-redcake/red-cake-77d5/src/services/live-location-update.js'), 'utf8');
 const studentLocation = fs.readFileSync(path.join(ROOT, 'cf-redcake/red-cake-77d5/src/durable-objects/student-location.js'), 'utf8');
 const scanEvent = fs.readFileSync(path.join(ROOT, 'cf-redcake/red-cake-77d5/src/durable-objects/student-location-scan-event.js'), 'utf8');
 const classSessionDO = fs.readFileSync(path.join(ROOT, 'cf-redcake/red-cake-77d5/src/durable-objects/class-session.js'), 'utf8');
@@ -21,12 +22,19 @@ const reflection = fs.readFileSync(path.join(ROOT, 'cf-redcake/red-cake-77d5/src
 test('LiveLocation remains physical while Staff Pull is an annotation/obligation', () => {
   assert.match(afterSchoolRoomAttendance, /With Staff: \$\{staffLabel\}/);
   assert.doesNotMatch(worker, /zone: "hallway",\s*loc: "hallway",\s*source: "staff_release"/);
+  assert.doesNotMatch(liveLocationUpdate, /zone: "hallway",\s*loc: "hallway",\s*source: "staff_release"/);
   assert.doesNotMatch(staffPull, /zone: "hallway",\s*loc: "hallway",\s*source: "staff_release"/);
   assert.match(staffPull, /state_zone: prev\.zone \|\| null/);
   assert.match(staffPull, /state_loc: prev\.loc \|\| null/);
   assert.doesNotMatch(staffPull, /next\.zone\s*=/);
   assert.doesNotMatch(staffPull, /next\.loc\s*=/);
   assert.doesNotMatch(reflection, /const legacyPatch = [^\n]+\? \{\s*zone: 'hallway'/s);
+});
+
+test('legacy scanner LiveLocation dispatch keeps the Worker waitUntil and applied-write release gate', () => {
+  assert.match(worker, /^import \{ createLiveLocationUpdater \} from '\.\/services\/live-location-update\.js';$/m);
+  assert.match(worker, /ctx\.waitUntil\(updateCurrentLocationKV\(env, params, ctx\)\)/);
+  assert.match(liveLocationUpdate, /if \(didUpdateDO && clearHoldReason === "class_scan_ok" && ctx\)/);
 });
 
 test('ClassSession derives OUT from the bell and Teacher IN stays intentional', () => {
