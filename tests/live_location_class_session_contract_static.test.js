@@ -5,6 +5,7 @@ const path = require('node:path');
 const ROOT = path.resolve(__dirname, '..', '..');
 const worker = fs.readFileSync(path.join(ROOT, 'cf-redcake/red-cake-77d5/src/worker.js'), 'utf8');
 const scanHandler = fs.readFileSync(path.join(ROOT, 'cf-redcake/red-cake-77d5/src/routes/authoritative-scan-event.js'), 'utf8');
+const legacyScanLog = fs.readFileSync(path.join(ROOT, 'cf-redcake/red-cake-77d5/src/routes/legacy-scan-log.js'), 'utf8');
 const liveLocationUpdate = fs.readFileSync(path.join(ROOT, 'cf-redcake/red-cake-77d5/src/services/live-location-update.js'), 'utf8');
 const studentLocation = fs.readFileSync(path.join(ROOT, 'cf-redcake/red-cake-77d5/src/durable-objects/student-location.js'), 'utf8');
 const scanEvent = fs.readFileSync(path.join(ROOT, 'cf-redcake/red-cake-77d5/src/durable-objects/student-location-scan-event.js'), 'utf8');
@@ -32,9 +33,9 @@ test('LiveLocation remains physical while Staff Pull is an annotation/obligation
   assert.doesNotMatch(reflection, /const legacyPatch = [^\n]+\? \{\s*zone: 'hallway'/s);
 });
 
-test('legacy scanner LiveLocation dispatch keeps the Worker waitUntil and applied-write release gate', () => {
+test('legacy scanner LiveLocation dispatch keeps waitUntil and the applied-write release gate', () => {
   assert.match(worker, /^import \{ createLiveLocationUpdater \} from '\.\/services\/live-location-update\.js';$/m);
-  assert.match(worker, /ctx\.waitUntil\(updateCurrentLocationKV\(env, params, ctx\)\)/);
+  assert.match(legacyScanLog, /ctx\.waitUntil\(updateCurrentLocationKV\(env, params, ctx\)\)/);
   assert.match(liveLocationUpdate, /if \(didUpdateDO && clearHoldReason === "class_scan_ok" && ctx\)/);
 });
 
