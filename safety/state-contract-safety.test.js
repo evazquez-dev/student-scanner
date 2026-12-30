@@ -4,6 +4,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const ROOT = path.resolve(__dirname, '..', '..');
 const worker = fs.readFileSync(path.join(ROOT, 'cf-redcake/red-cake-77d5/src/worker.js'), 'utf8');
+const teacherSubmit = fs.readFileSync(path.join(ROOT, 'cf-redcake/red-cake-77d5/src/routes/teacher-attendance-submit.js'), 'utf8');
 const teacher = fs.readFileSync(path.join(ROOT, 'student-scanner/admin/teacher_attendance.js'), 'utf8');
 const teacherRead = fs.readFileSync(path.join(ROOT, 'cf-redcake/red-cake-77d5/src/services/teacher-attendance-read.js'), 'utf8');
 const phone = fs.readFileSync(path.join(ROOT, 'cf-redcake/red-cake-77d5/src/services/phone-pass.js'), 'utf8');
@@ -30,7 +31,7 @@ test('SAFETY: Teacher IN is intentional and future periods are viewable but cann
   assert.match(teacher, /opt\.disabled = item\.disabled === true && !viewOnly/);
   assert.match(teacher, /if \(!attendanceEditable\)[\s\S]*sel\.disabled = true/);
   assert.match(teacher, /if \(!isAttendancePeriodEditable\(periodLocal\)\)/);
-  assert.match(worker, /error: "period_not_started_yet"/);
+  assert.match(teacherSubmit, /error: "period_not_started_yet"/);
 });
 
 test('SAFETY: generic and test scanners cannot mutate production state', () => {
@@ -69,9 +70,9 @@ test('SAFETY: LiveLocation uses a dedicated physical-evidence clock and rejects 
 });
 
 test('SAFETY: attendance history cannot backdate ClassSession physical state', () => {
-  assert.match(worker, /ClassSession uses the actual staff[\s\S]{0,120}observation time instead/);
-  assert.match(worker, /reason: "historical_attendance_only"/);
-  assert.doesNotMatch(worker, /source: "teacher_override",\s*byEmail: who\.email \|\| ""\s*}\);[\s\S]{0,200}whenISO: scanISO \|\| whenISO/);
+  assert.match(teacherSubmit, /ClassSession uses the actual staff[\s\S]{0,120}observation time instead/);
+  assert.match(teacherSubmit, /reason: "historical_attendance_only"/);
+  assert.doesNotMatch(teacherSubmit, /source: "teacher_override",\s*byEmail: who\.email \|\| ""\s*}\);[\s\S]{0,200}whenISO: scanISO \|\| whenISO/);
 });
 
 test('SAFETY: ClassSession toggle enforces first-in inside the Durable Object', () => {

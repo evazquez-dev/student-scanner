@@ -4,6 +4,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const ROOT = path.resolve(__dirname, '..', '..');
 const worker = fs.readFileSync(path.join(ROOT, 'cf-redcake/red-cake-77d5/src/worker.js'), 'utf8');
+const teacherSubmit = fs.readFileSync(path.join(ROOT, 'cf-redcake/red-cake-77d5/src/routes/teacher-attendance-submit.js'), 'utf8');
 const teacher = fs.readFileSync(path.join(ROOT, 'student-scanner/admin/teacher_attendance.js'), 'utf8');
 const teacherRead = fs.readFileSync(path.join(ROOT, 'cf-redcake/red-cake-77d5/src/services/teacher-attendance-read.js'), 'utf8');
 const phone = fs.readFileSync(path.join(ROOT, 'cf-redcake/red-cake-77d5/src/services/phone-pass.js'), 'utf8');
@@ -74,9 +75,9 @@ test('LiveLocation has one chronological physical-evidence clock across scanners
 });
 
 test('Teacher Attendance keeps attendance scan time separate from ClassSession observation time', () => {
-  assert.match(worker, /ClassSession uses the actual staff[\s\S]{0,120}observation time instead/);
-  assert.match(worker, /observationISO: whenISO, attendanceScanISO: scanISO/);
-  assert.match(worker, /reason: "historical_attendance_only"/);
+  assert.match(teacherSubmit, /ClassSession uses the actual staff[\s\S]{0,120}observation time instead/);
+  assert.match(teacherSubmit, /observationISO: whenISO, attendanceScanISO: scanISO/);
+  assert.match(teacherSubmit, /reason: "historical_attendance_only"/);
 });
 
 test('ClassSession toggle rule is enforced in the Durable Object and stale toggles are superseded', () => {

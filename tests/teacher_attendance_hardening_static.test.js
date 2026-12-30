@@ -5,26 +5,27 @@ const path = require('node:path');
 
 const ROOT = path.resolve(__dirname, '..', '..');
 const worker = fs.readFileSync(path.join(ROOT, 'cf-redcake/red-cake-77d5/src/worker.js'), 'utf8');
+const teacherSubmit = fs.readFileSync(path.join(ROOT, 'cf-redcake/red-cake-77d5/src/routes/teacher-attendance-submit.js'), 'utf8');
 const teacher = fs.readFileSync(path.join(ROOT, 'student-scanner/admin/teacher_attendance.js'), 'utf8');
 const teacherRead = fs.readFileSync(path.join(ROOT, 'cf-redcake/red-cake-77d5/src/services/teacher-attendance-read.js'), 'utf8');
 const gas = fs.readFileSync(path.join(ROOT, 'Google Apps Script/clasp-projects/ps-meeting-attendance/Code.js'), 'utf8');
 
 test('passing time is modeled as Arrival Window, not two current periods', () => {
   assert.match(worker, /function teacherAttendancePeriodPhase_/);
-  assert.match(worker, /attendancePhase === "arrival"/);
-  assert.match(worker, /isCurrentPeriodSubmit = attendancePhase === "active"/);
-  assert.match(worker, /isArrivalPeriodSubmit = attendancePhase === "arrival"/);
+  assert.match(teacherSubmit, /attendancePhase === "arrival"/);
+  assert.match(teacherSubmit, /isCurrentPeriodSubmit = attendancePhase === "active"/);
+  assert.match(teacherSubmit, /isArrivalPeriodSubmit = attendancePhase === "arrival"/);
   assert.match(teacherRead, /arrival_period_local: arrivalPeriodLocal/);
   assert.match(teacher, /Arrival Open/);
 });
 
 test('Arrival Window permits positive early evidence but does not start OUT-from-bell early', () => {
-  assert.match(worker, /arrival_window_present_only/);
-  assert.match(worker, /isCurrentPeriodSubmit || isArrivalPeriodSubmit/);
+  assert.match(teacherSubmit, /arrival_window_present_only/);
+  assert.match(teacherSubmit, /isCurrentPeriodSubmit \|\| isArrivalPeriodSubmit/);
   assert.match(teacherRead, /phase === 'active' || phase === 'past'/);
   assert.match(teacherRead, /defaultOutSinceISO = phase === 'active' || phase === 'past'/);
   assert.match(worker, /if \(ctx\?\.mode === "transition" && String\(ctx\.next\?\.id \?\? ""\) === id\) return "arrival"/);
-  assert.match(worker, /arrivalWindow: isArrivalPeriodSubmit/);
+  assert.match(teacherSubmit, /arrivalWindow: isArrivalPeriodSubmit/);
   assert.match(worker, /preserveArrivalObservation/);
 });
 
@@ -42,8 +43,8 @@ test('future periods are selectable for roster viewing but attendance controls r
 
 test('Teacher Attendance submit validates authoritative class membership', () => {
   assert.match(worker, /function teacherAttendanceScheduledOsisSet_/);
-  assert.match(worker, /student_not_in_selected_roster/);
-  assert.match(worker, /advisorLabel/);
+  assert.match(teacherSubmit, /student_not_in_selected_roster/);
+  assert.match(teacherSubmit, /advisorLabel/);
   assert.match(worker, /getSupervisedLunchAssignmentsForTeacher_/);
   assert.match(teacher, /advisor: selectedAdvisorLabelForApi\(periodLocal\)/);
 });
@@ -82,9 +83,9 @@ test('table and organizer consume the same effective ClassSession projection', (
 });
 
 test('partial Teacher Attendance failures remain staged in the browser', () => {
-  assert.match(worker, /const rowResults = \[\]/);
-  assert.match(worker, /applied_osis:/);
-  assert.match(worker, /failed_osis:/);
+  assert.match(teacherSubmit, /const rowResults = \[\]/);
+  assert.match(teacherSubmit, /applied_osis:/);
+  assert.match(teacherSubmit, /failed_osis:/);
   assert.match(teacher, /Only successful rows are cleared/);
   assert.match(teacher, /remainingOverrides/);
 });
@@ -93,7 +94,7 @@ test('failed final GAS batches have an automatic durable-snapshot retry path', (
   assert.match(worker, /doneVal !== "done_gas_failed"/);
   assert.match(worker, /source: "cron_final_retry"/);
   assert.match(worker, /requestId: `final:\$\{date\}:\$\{periodLocal\}`/);
-  assert.doesNotMatch(worker, /endDoneState === "done_gas_failed" \|\|\s*endDoneState === "empty"/);
+  assert.doesNotMatch(teacherSubmit, /endDoneState === "done_gas_failed" \|\|\s*endDoneState === "empty"/);
 });
 
 test('GAS dedupe records completion only after durable acceptance', () => {
@@ -113,9 +114,6 @@ test('Teacher Attendance wording reflects queued PowerSchool work', () => {
 });
 
 test('teacher attendance telemetry counts numeric row errors correctly', () => {
-  const start = worker.indexOf('if (path === "/admin/teacher_att/submit")');
-  const end = worker.indexOf('if (path === "/admin/class_session/state")', start);
-  const submitRoute = worker.slice(start, end);
-  assert.match(submitRoute, /row_error_count: rowErrors,/);
-  assert.doesNotMatch(submitRoute, /row_error_count: rowErrors\.length/);
+  assert.match(teacherSubmit, /row_error_count: rowErrors,/);
+  assert.doesNotMatch(teacherSubmit, /row_error_count: rowErrors\.length/);
 });
