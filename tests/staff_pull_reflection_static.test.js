@@ -7,6 +7,7 @@ const ROOT = path.resolve(__dirname, '..', '..');
 const read = (rel) => fs.readFileSync(path.join(ROOT, rel), 'utf8');
 
 const worker = read('cf-redcake/red-cake-77d5/src/worker.js');
+const staffPullRoute = read('cf-redcake/red-cake-77d5/src/routes/staff-pull.js');
 const reflectionService = read('cf-redcake/red-cake-77d5/src/services/reflection-hold.js');
 const reflectionRoute = read('cf-redcake/red-cake-77d5/src/routes/reflection-hold.js');
 const teacherRead = read('cf-redcake/red-cake-77d5/src/services/teacher-attendance-read.js');
@@ -29,11 +30,20 @@ test('Staff Pull mutations are atomic obligations rather than generic location o
   assert.doesNotMatch(doBlock, /next\.zone\s*=/);
   assert.doesNotMatch(doBlock, /next\.loc\s*=/);
 
-  const route = between(worker, 'if (path === "/admin/staff_pull/pull")', 'if (path === "/admin/staff_pull/release")');
-  assert.match(route, /applyStaffPullObligation_/);
-  assert.match(route, /classSessionStaffPullEvent_/);
-  assert.doesNotMatch(route, /sendLocationToDO\(env, state\)/);
-  assert.doesNotMatch(route, /classSessionGetRecord_/);
+  const pullDispatch = between(worker, 'if (path === "/admin/staff_pull/pull")', 'if (path === "/admin/staff_pull/release")');
+  const releaseDispatch = between(worker, 'if (path === "/admin/staff_pull/release")', 'if (path === "/admin/period_map")');
+  assert.match(pullDispatch, /return await handleStaffPull\(/);
+  assert.match(releaseDispatch, /return await handleStaffPullRelease\(/);
+
+  const releaseStart = 'export async function handleStaffPullRelease(';
+  const pull = between(staffPullRoute, 'export async function handleStaffPull(', releaseStart);
+  const release = staffPullRoute.slice(staffPullRoute.indexOf(releaseStart));
+  for (const handler of [pull, release]) {
+    assert.match(handler, /applyStaffPullObligation_\(/);
+    assert.match(handler, /classSessionStaffPullEvent_\(/);
+    assert.doesNotMatch(handler, /sendLocationToDO\(env, state\)/);
+    assert.doesNotMatch(handler, /classSessionGetRecord_/);
+  }
 });
 
 test('Staff Pull schedule context uses authoritative dynamic Supervised Lunch room resolution', () => {
