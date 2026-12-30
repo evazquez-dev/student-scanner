@@ -4,6 +4,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const ROOT = path.resolve(__dirname, '..', '..');
 const worker = fs.readFileSync(path.join(ROOT, 'cf-redcake/red-cake-77d5/src/worker.js'), 'utf8');
+const teacherClassSession = fs.readFileSync(path.join(ROOT, 'cf-redcake/red-cake-77d5/src/routes/teacher-class-session.js'), 'utf8');
 const afterSchoolRoomAttendance = fs.readFileSync(path.join(ROOT, 'cf-redcake/red-cake-77d5/src/routes/after-school-room-attendance.js'), 'utf8');
 const teacherSubmit = fs.readFileSync(path.join(ROOT, 'cf-redcake/red-cake-77d5/src/routes/teacher-attendance-submit.js'), 'utf8');
 const teacher = fs.readFileSync(path.join(ROOT, 'student-scanner/admin/teacher_attendance.js'), 'utf8');
@@ -84,14 +85,14 @@ test('Teacher Attendance keeps attendance scan time separate from ClassSession o
 test('ClassSession toggle rule is enforced in the Durable Object and stale toggles are superseded', () => {
   assert.match(worker, /if \(!rec\.firstInISO\) return jsonResponse\(\{ ok: false, error: "no_first_in", osis \}, 409\)/);
   assert.match(worker, /return jsonResponse\(\{ ok: true, osis, superseded: true, isOut:/);
-  assert.match(worker, /const error = String\(data\?\.error \|\| "toggle_failed"\)/);
+  assert.match(teacherClassSession, /const error = String\(data\?\.error \|\| "toggle_failed"\)/);
 });
 
 test('effective OUT-from-bell state is computed on the server and consumed by Teacher Attendance', () => {
   assert.match(worker, /function effectiveClassSessionOut_/);
   assert.match(worker, /source: "derived_period_start"/);
-  assert.match(worker, /data\.effective_default_out = effectiveClassSessionOut_/);
-  assert.match(worker, /data\.effective_out_by_osis\[osis\] = effectiveClassSessionOut_/);
+  assert.match(teacherClassSession, /data\.effective_default_out = effectiveClassSessionOut_/);
+  assert.match(teacherClassSession, /data\.effective_out_by_osis\[osis\] = effectiveClassSessionOut_/);
   assert.match(teacher, /LAST_SESSION_STATE\?\.effective_out_by_osis\?\.\[key\]/);
   assert.match(teacher, /LAST_SESSION_STATE\?\.effective_default_out/);
   assert.match(teacherRead, /data\.effective_default_out = effectiveClassSessionOut\(null, defaultOutSinceISO\)/);

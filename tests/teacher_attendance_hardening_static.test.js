@@ -5,6 +5,7 @@ const path = require('node:path');
 
 const ROOT = path.resolve(__dirname, '..', '..');
 const worker = fs.readFileSync(path.join(ROOT, 'cf-redcake/red-cake-77d5/src/worker.js'), 'utf8');
+const teacherClassSession = fs.readFileSync(path.join(ROOT, 'cf-redcake/red-cake-77d5/src/routes/teacher-class-session.js'), 'utf8');
 const teacherSubmit = fs.readFileSync(path.join(ROOT, 'cf-redcake/red-cake-77d5/src/routes/teacher-attendance-submit.js'), 'utf8');
 const teacher = fs.readFileSync(path.join(ROOT, 'student-scanner/admin/teacher_attendance.js'), 'utf8');
 const teacherRead = fs.readFileSync(path.join(ROOT, 'cf-redcake/red-cake-77d5/src/services/teacher-attendance-read.js'), 'utf8');
@@ -62,14 +63,14 @@ test('advisor UI labels resolve to physical attendance buckets for reads and wri
 });
 
 test('Teacher ClassSession toggle is server-gated with safe post-bell IN-only closeout', () => {
-  assert.match(worker, /class_session_toggle_today_only/);
-  assert.match(worker, /TEACHER_CLASS_SESSION_CLOSEOUT_GRACE_MIN = 10/);
-  assert.match(worker, /teacherClassSessionTogglePolicy_/);
-  assert.match(worker, /historicalCloseout \? "https:\/\/do\/set" : "https:\/\/do\/toggle"/);
-  assert.match(worker, /isOut: false/);
-  assert.match(worker, /if \(!togglePolicy\.historicalCloseout\)/);
-  assert.match(worker, /class_session_toggle_not_open/);
-  assert.match(worker, /student_not_in_selected_roster/);
+  assert.match(teacherClassSession, /class_session_toggle_today_only/);
+  assert.match(teacherClassSession, /TEACHER_CLASS_SESSION_CLOSEOUT_GRACE_MIN = 10/);
+  assert.match(teacherClassSession, /teacherClassSessionTogglePolicy_/);
+  assert.match(teacherClassSession, /historicalCloseout \? "https:\/\/do\/set" : "https:\/\/do\/toggle"/);
+  assert.match(teacherClassSession, /isOut: false/);
+  assert.match(teacherClassSession, /if \(!togglePolicy\.historicalCloseout\)/);
+  assert.match(teacherClassSession, /class_session_toggle_not_open/);
+  assert.match(teacherClassSession, /student_not_in_selected_roster/);
   assert.match(teacher, /classSessionToggleErrorMessage_/);
   assert.match(teacher, /Saving…/);
   assert.match(teacher, /Out\/In change failed/);

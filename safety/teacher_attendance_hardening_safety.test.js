@@ -5,6 +5,7 @@ const path = require('node:path');
 
 const ROOT = path.resolve(__dirname, '..', '..');
 const worker = fs.readFileSync(path.join(ROOT, 'cf-redcake/red-cake-77d5/src/worker.js'), 'utf8');
+const teacherClassSession = fs.readFileSync(path.join(ROOT, 'cf-redcake/red-cake-77d5/src/routes/teacher-class-session.js'), 'utf8');
 const teacherSubmit = fs.readFileSync(path.join(ROOT, 'cf-redcake/red-cake-77d5/src/routes/teacher-attendance-submit.js'), 'utf8');
 const teacher = fs.readFileSync(path.join(ROOT, 'student-scanner/admin/teacher_attendance.js'), 'utf8');
 const teacherRead = fs.readFileSync(path.join(ROOT, 'cf-redcake/red-cake-77d5/src/services/teacher-attendance-read.js'), 'utf8');
@@ -29,9 +30,9 @@ test('SAFETY: arbitrary or stale OSIS cannot be inserted into a selected class',
 });
 
 test('SAFETY: direct IN-OUT requests cannot target past or future class sessions', () => {
-  assert.match(worker, /class_session_toggle_not_open/);
-  assert.match(worker, /phase !== "active" && phase !== "arrival"/);
-  assert.match(worker, /class_session_toggle_today_only/);
+  assert.match(teacherClassSession, /class_session_toggle_not_open/);
+  assert.match(teacherClassSession, /phase !== "active" && phase !== "arrival"/);
+  assert.match(teacherClassSession, /class_session_toggle_today_only/);
 });
 
 test('SAFETY: a transient GAS failure is not acknowledged as a completed duplicate', () => {
