@@ -4,6 +4,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const ROOT = path.resolve(__dirname, '..', '..');
 const worker = fs.readFileSync(path.join(ROOT, 'cf-redcake/red-cake-77d5/src/worker.js'), 'utf8');
+const scanEvent = fs.readFileSync(path.join(ROOT, 'cf-redcake/red-cake-77d5/src/durable-objects/student-location-scan-event.js'), 'utf8');
 const classSessionDO = fs.readFileSync(path.join(ROOT, 'cf-redcake/red-cake-77d5/src/durable-objects/class-session.js'), 'utf8');
 const staffPull = fs.readFileSync(path.join(ROOT, 'cf-redcake/red-cake-77d5/src/durable-objects/student-location-staff-pull.js'), 'utf8');
 const teacherClassSession = fs.readFileSync(path.join(ROOT, 'cf-redcake/red-cake-77d5/src/routes/teacher-class-session.js'), 'utf8');
@@ -44,14 +45,14 @@ test('SAFETY: generic and test scanners cannot mutate production state', () => {
 });
 
 test('SAFETY: denied lunch and blocked exit preserve physical hallway evidence', () => {
-  assert.match(worker, /NOT ALLOWED — HALLWAY/);
-  assert.match(worker, /DENIED EXIT/);
-  assert.match(worker, /basePatch\("hallway", "hallway"/);
+  assert.match(scanEvent, /NOT ALLOWED — HALLWAY/);
+  assert.match(scanEvent, /DENIED EXIT/);
+  assert.match(scanEvent, /basePatch\("hallway", "hallway"/);
 });
 
 test('SAFETY: bathroom cross-location scans self-heal instead of rejecting newer evidence', () => {
-  assert.match(worker, /auto_closed_previous_bathroom/);
-  assert.match(worker, /Previous bathroom auto-closed/);
+  assert.match(scanEvent, /auto_closed_previous_bathroom/);
+  assert.match(scanEvent, /Previous bathroom auto-closed/);
 });
 
 test('SAFETY: phone workflow separates sent-to-pickup from physical handoff', () => {

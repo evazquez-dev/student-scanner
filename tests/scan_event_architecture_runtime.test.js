@@ -41,7 +41,7 @@ function mockState(){
   const storage = new MockStorage();
   return { storage, blockConcurrencyWhile: async fn => await fn() };
 }
-function trackedClassSessionState() {
+function trackedStorageState() {
   const state = mockState();
   const operations = [];
   const { storage } = state;
@@ -63,27 +63,300 @@ async function doPost(obj, pathname, body){
   return { status:r.status, ok:r.ok, text, json };
 }
 
-test('StudentLocationDO de-duplicates scan IDs and refuses an older event to rewind bathroom state', async () => {
-  const { StudentLocationDO } = await loadWorker();
-  const state = mockState();
-  const obj = new StudentLocationDO(state, {});
-  const base = { osis:'1', date:'2026-09-01', mode:'bathroom', location:'Bathroom (First Floor)', student_name:'A', sex:'M', capacity:2 };
+const SCAN_DATE = '2026-09-03';
+const scanTime = (time) => `${SCAN_DATE}T${time}:00.000Z`;
 
-  const first = await doPost(obj, '/scan_event', { ...base, event_id:'evt-a', whenISO:'2026-09-01T15:00:00.000Z' });
+function studentLocationTest(name, run) {
+  test(name, async (t) => {
+    t.mock.timers.enable({ apis: ['Date'], now: Date.parse(CLASS_SESSION_NOW) });
+    await run(await import(indexUrl), t);
+  });
+}
+
+async function studentLocationFixture(StudentLocationDO, { seed = {}, env = {} } = {}) {
+  const { state, operations } = trackedStorageState();
+  const { storage } = state;
+  await storage.put(seed);
+  operations.length = 0;
+  const obj = new StudentLocationDO(state, env);
+  const scan = (event_id, whenISO, fields = {}) =>
+    doPost(obj, '/scan_event', { osis:'1', date:SCAN_DATE, event_id, whenISO, ...fields });
+  return { obj, storage, operations, scan, read: (osis = '1') => storage.get(`s:${osis}`) };
+}
+
+studentLocationTest('StudentLocationDO preserves bathroom capacity evidence and caches duplicate and superseded outcomes', async ({ StudentLocationDO }) => {
+  const { scan, read, operations } = await studentLocationFixture(StudentLocationDO);
+  const bathroom = { mode:'bathroom', location:'Bathroom (First Floor)', sex:'M', capacity:1 };
+  const first = await scan('evt-a', scanTime('15:00'), bathroom);
   assert.equal(first.json.result.action, 'bathroom_in');
+  assert.deepEqual((await scan('evt-a', scanTime('15:00'), bathroom)).json,
+    { ok:true, duplicate:true, result:first.json.result });
+  assert.equal(operations.length, 1);
 
-  const duplicate = await doPost(obj, '/scan_event', { ...base, event_id:'evt-a', whenISO:'2026-09-01T15:00:00.000Z' });
-  assert.equal(duplicate.json.duplicate, true);
-  assert.equal(duplicate.json.result.action, 'bathroom_in');
+  const other = { ...bathroom, osis:'2' };
+  const full = await scan('evt-full', scanTime('15:01'), other);
+  assert.deepEqual(full.json.result, {
+    action:'bathroom_full', allowed:'full_M', state_applied:true,
+    label:'NOT ALLOWED — HALLWAY', detail:'Capacity full (1/1)', count:1, capacity:1,
+    state_zone:'hallway', state_loc:'hallway', state_label:'Hallway', after_school_home_room:null
+  });
+  assert.equal((await read('2')).location_evidence_at, scanTime('15:01'));
 
-  const second = await doPost(obj, '/scan_event', { ...base, event_id:'evt-b', whenISO:'2026-09-01T15:05:00.000Z' });
+  const second = await scan('evt-b', scanTime('15:05'), bathroom);
   assert.equal(second.json.result.action, 'bathroom_out');
+  assert.deepEqual((await scan('evt-full', scanTime('15:01'), other)).json,
+    { ok:true, duplicate:true, result:full.json.result });
+  assert.equal(operations.length, 3);
 
-  const stale = await doPost(obj, '/scan_event', { ...base, event_id:'evt-old', whenISO:'2026-09-01T15:02:00.000Z' });
-  assert.equal(stale.json.result.action, 'superseded');
-  const saved = await state.storage.get('s:1');
+  const stale = await scan('evt-old', scanTime('15:02'), bathroom);
+  assert.deepEqual(stale.json.result, {
+    action:'superseded', allowed:'superseded', state_applied:false, superseded:true,
+    superseded_by_at:scanTime('15:05'), label:'SYNCED', detail:'Older scan preserved; live state unchanged'
+  });
+  assert.deepEqual((await scan('evt-old', scanTime('15:02'), bathroom)).json,
+    { ok:true, duplicate:true, result:stale.json.result });
+  const saved = await read();
   assert.equal(saved.zone, 'hallway');
+  assert.equal(saved.location_evidence_at, scanTime('15:05'));
   assert.equal(saved.last_scan_event_id, 'evt-b');
+  assert.equal(saved.bathroom_visits, 1);
+  assert.deepEqual(saved.scan_event_cache.map(row => row.id), ['evt-a', 'evt-b', 'evt-old']);
+  assert.equal(operations.length, 4);
+
+  const admitted = await scan('evt-new', scanTime('15:06'), other);
+  assert.equal(admitted.json.result.action, 'bathroom_in');
+  assert.equal((await read('2')).bathroom_visits, 1);
+  for (let index = 0; index < 40; index++) {
+    await scan(`log-only-${index}`, scanTime('15:06'), { mode:'noop' });
+  }
+  const capped = await read();
+  assert.equal(capped.scan_event_cache.length, 40);
+  assert.equal(capped.scan_event_cache[0].id, 'log-only-0');
+  assert.equal(capped.scan_event_cache.at(-1).id, 'log-only-39');
+  assert.equal(capped.location_evidence_at, scanTime('15:05'));
+});
+
+const staffPull = {
+  held_by_email:'staff@example.test', held_by_since:scanTime('14:02'), held_date:SCAN_DATE,
+  held_target_zone:'with_staff', held_target_loc:'social_worker', held_target_label:'Staff Pull',
+  obligation_source:'staff_pull',
+  staff_pull_intervals:[{ by_email:'staff@example.test', start_at_iso:scanTime('14:02'), end_at_iso:'' }]
+};
+
+studentLocationTest('StudentLocationDO leaves class prompts retryable and applies the same ID and physical return in order', async ({ StudentLocationDO, ClassSessionDO }) => {
+  const { state, operations:classWrites } = trackedStorageState();
+  const session = new ClassSessionDO(state, {});
+  const requests = [];
+  let failure;
+  const env = { CLASS_SESSION_DO:{
+    idFromName(name) {
+      assert.equal(name, `cs:${SCAN_DATE}:101:1`);
+      return name;
+    },
+    get() {
+      return { async fetch(url, init) {
+        requests.push(JSON.parse(init.body));
+        if (failure) return failure();
+        return session.fetch(new Request(url, init));
+      } };
+    }
+  } };
+  const { scan, read, operations, obj } = await studentLocationFixture(StudentLocationDO, { env });
+  const classroom = { mode:'class', location:'101', class_context:{ room:'101', period_id:'1', prompt_policy:'detailed_destinations' } };
+  const first = await scan('class-first', scanTime('14:00'), classroom);
+  assert.equal(first.json.result.action, 'class_first');
+  assert.equal(first.json.result.timing_class_session_ms, 0);
+  const firstState = await read();
+
+  failure = () => Response.json({ ok:false, error:'fixture_unavailable' }, { status:500 });
+  const failed = await scan('class-next', scanTime('14:05'), classroom);
+  assert.equal(failed.status, 503);
+  assert.deepEqual(failed.json, { ok:false, error:'class_session_event_failed', detail:{ ok:false, error:'fixture_unavailable' } });
+  failure = null;
+  const prompt = await scan('class-next', scanTime('14:05'), classroom);
+  assert.equal(prompt.json.result.action, 'class_needs_reason');
+  assert.deepEqual(await read(), firstState);
+  assert.equal(operations.length, 1);
+  assert.equal(classWrites.length, 2);
+
+  const completion = { ...classroom, class_context:{ ...classroom.class_context, reason:'Bathroom' } };
+  const out = await scan('class-next', scanTime('14:05'), completion);
+  assert.equal(out.json.result.action, 'class_out');
+  assert.equal(out.json.result.allowed, 'class_out:Bathroom');
+  assert.equal((await read()).zone, 'hallway');
+  assert.deepEqual(requests.map(row => row.event_id), ['class-first', 'class-next', 'class-next', 'class-next']);
+  assert.deepEqual((await scan('class-next', scanTime('14:05'), completion)).json,
+    { ok:true, duplicate:true, result:out.json.result });
+  assert.equal(requests.length, 4);
+  assert.equal(operations.length, 2);
+
+  assert.equal((await doPost(obj, '/update', { ...staffPull, osis:'1', date:SCAN_DATE,
+    source:'staff_pull', updated_at:scanTime('14:06') })).json.applied, true);
+  const back = await scan('class-back', scanTime('14:10'), classroom);
+  assert.equal(back.json.result.action, 'class_back');
+  assert.equal(back.json.result.staff_pull_auto_released, true);
+  const saved = await read();
+  assert.equal(saved.zone, 'class');
+  assert.equal(saved.loc, '101');
+  assert.equal(saved.held_by_email, null);
+  assert.equal(saved.staff_pull_intervals[0].end_at_iso, scanTime('14:10'));
+  assert.equal(saved.staff_pull_intervals[0].release_event_id, 'class-back');
+  assert.equal(saved.daily_first_class_entry_at, scanTime('14:00'));
+});
+
+studentLocationTest('StudentLocationDO protects dismissal and records a blocked exit as Hallway evidence', async ({ StudentLocationDO }) => {
+  const dismissed = {
+    osis:'1', date:SCAN_DATE, zone:'off_campus', loc:'off_campus',
+    source:'early_dismissal_form', early_dismissal_date:SCAN_DATE, early_dismissal_at:scanTime('14:00'),
+    location_evidence_at:scanTime('14:00')
+  };
+  const held = { ...staffPull, osis:'2', date:SCAN_DATE, zone:'class', loc:'101', location_evidence_at:scanTime('14:00') };
+  const { scan, read } = await studentLocationFixture(StudentLocationDO, { seed:{ 's:1':dismissed, 's:2':held } });
+  const protectedScan = await scan('dismissed-class', scanTime('14:05'), { mode:'class', class_context:{ room:'101', period_id:'1' } });
+  assert.deepEqual(protectedScan.json.result, {
+    action:'early_dismissal_scan_preserved', allowed:'early_dismissal_preserved', state_applied:false,
+    dismissal_protected:true, label:'DISMISSED',
+    detail:'Scan saved; early dismissal location preserved. Office confirmation required.',
+    state_zone:'off_campus', state_loc:'off_campus', state_label:'Off Campus (early dismissal)'
+  });
+  const { scan_event_cache, ...saved } = await read();
+  assert.deepEqual(saved, { ...dismissed, early_dismissal_pending_scan_event_id:'dismissed-class',
+    early_dismissal_pending_scan_at:scanTime('14:05') });
+  assert.equal(scan_event_cache[0].id, 'dismissed-class');
+
+  const blocked = await scan('held-exit', scanTime('14:05'), { osis:'2', mode:'varied' });
+  assert.deepEqual(blocked.json.result, {
+    action:'varied_denied_hold', allowed:'not_allowed', state_applied:true, held:true,
+    label:'DENIED EXIT', detail:'Staff Pull', denial_reason:'hold_active', state_zone:'hallway',
+    state_loc:'hallway', state_label:'Hallway', after_school_home_room:null
+  });
+  const after = await read('2');
+  assert.equal(after.location_evidence_at, scanTime('14:05'));
+  assert.equal(after.location_evidence_source, 'blocked_exit:varied_out');
+  for (const [key, value] of Object.entries(staffPull)) assert.deepEqual(after[key], value);
+});
+
+const officeId = '11111111-1111-4111-8111-111111111111';
+const officeLocation = `office:${officeId}`;
+const officeConfigKey = `office:config:${officeId}`;
+const officeFields = { mode:'office', location:officeLocation, office_authorized:true, device_id:'fixture-scanner' };
+const officeReceipt = (id) => `office:scan:${SCAN_DATE}:${id}`;
+
+function officeFixture(StudentLocationDO, profile, seed = {}) {
+  const office = { id:officeId, profile, name:'Main Office', active:true, kiosk_enabled:true, purposes:['phone'] };
+  return studentLocationFixture(StudentLocationDO, { seed:{ ...seed, [officeConfigKey]:office } });
+}
+
+studentLocationTest('StudentLocationDO stores office history and location together, and makes durable receipts replayable', async ({ StudentLocationDO }, t) => {
+  const { obj, scan, read, storage, operations } = await officeFixture(StudentLocationDO, 'standard');
+  const put = storage.put.bind(storage);
+  const liveAtWrite = [];
+  t.mock.method(storage, 'put', async (...args) => {
+    liveAtWrite.push(obj.live['1']?.zone);
+    return put(...args);
+  });
+  const inAt = scanTime('14:00');
+  const inScan = await scan('office-in', inAt, officeFields);
+  assert.equal(inScan.json.result.action, 'office_in');
+  const visit = (await read()).office_visit;
+  const scope = `${SCAN_DATE}:${officeId}:${visit.id}`;
+  const startKey = `office:start:${scope}`;
+  const endKey = `office:end:${scope}`;
+  const receiptKey = officeReceipt('office-in');
+  assert.equal(operations.length, 1);
+  assert.deepEqual(Object.keys(operations[0][1]), [startKey, receiptKey, 's:1']);
+  assert.equal((await storage.get(startKey)).actor, 'scanner:fixture-scanner');
+  assert.deepEqual((await storage.get(receiptKey)).result, inScan.json.result);
+
+  const outAt = scanTime('14:05');
+  const outScan = await scan('office-out', outAt, officeFields);
+  assert.equal(outScan.json.result.action, 'office_out');
+  assert.equal(operations.length, 2);
+  assert.deepEqual(Object.keys(operations[1][1]), [endKey, officeReceipt('office-out'), 's:1']);
+  assert.equal((await storage.get(endKey)).end_kind, 'scanner_checkout');
+  assert.equal((await storage.get(endKey)).ended_at, outAt);
+  assert.deepEqual(liveAtWrite, [undefined, 'office']);
+
+  // A fresh DO still uses the durable receipt even if its live-state cache disagrees.
+  const checkout = await read();
+  await storage.put('s:1', { ...checkout, scan_event_cache:[] });
+  const restarted = new StudentLocationDO(obj.state, {});
+  operations.length = 0;
+  const replay = { ...officeFields, osis:'1', date:SCAN_DATE, event_id:'office-in', whenISO:inAt };
+  assert.deepEqual((await doPost(restarted, '/scan_event', replay)).json,
+    { ok:true, duplicate:true, result:inScan.json.result });
+  for (const change of [{ osis:'2' }, { location:'office:other' }, { device_id:'other' },
+    { whenISO:outAt }, { office_purpose:'phone' }]) {
+    const conflict = await doPost(restarted, '/scan_event', { ...replay, ...change });
+    assert.equal(conflict.status, 409);
+    assert.deepEqual(conflict.json, { ok:false, error:'office_scan_event_id_conflict' });
+  }
+  assert.equal(operations.length, 0);
+  assert.equal((await read()).location_evidence_at, outAt);
+});
+
+studentLocationTest('StudentLocationDO rechecks live state and newer receipts after office storage reads', async ({ StudentLocationDO }, t) => {
+  const superseded = {
+    action:'superseded', allowed:'superseded', state_applied:false, label:'SYNCED',
+    detail:'Newer student activity preserved; please scan again.'
+  };
+  const dismissed = {
+    osis:'1', date:SCAN_DATE, zone:'off_campus', loc:'off_campus',
+    source:'early_dismissal_form', location_evidence_at:scanTime('14:00')
+  };
+  const reviewKey = `office:return-review:${SCAN_DATE}:${officeId}:1`;
+  for (const kind of ['repeat', 'return_review', 'newer_review']) {
+    const repeat = kind === 'repeat';
+    const seed = repeat ? {} : { 's:1':dismissed };
+    const { scan, storage, operations, read } = await officeFixture(StudentLocationDO, 'main_office', seed);
+    const fields = { ...officeFields, office_purpose:'__PROMPT__' };
+    // Legacy office dismissal evidence reaches the return-review path.
+    let readKey = reviewKey;
+    if (repeat) {
+      const first = await scan('first', scanTime('14:00'), fields);
+      assert.equal(first.json.result.action, 'office_in');
+      const { id } = (await read()).office_visit;
+      readKey = `office:start:${SCAN_DATE}:${officeId}:${id}`;
+      const repeated = await scan('repeat', scanTime('14:01'), fields);
+      assert.equal(repeated.json.result.office_purpose_prompt.repeat, true);
+      assert.equal(repeated.json.result.office_purpose_prompt.visit_id, id);
+      assert.deepEqual(Object.keys(operations.at(-1)[1]), [officeReceipt('repeat')]);
+    } else {
+      const reviewed = await scan('review', scanTime('14:01'), fields);
+      assert.equal(reviewed.json.result.action, 'office_return_review');
+      assert.deepEqual(Object.keys(operations.at(-1)[1]), [reviewKey, officeReceipt('review')]);
+      assert.deepEqual(await read(), dismissed);
+    }
+    const newerReview = { ...(await storage.get(reviewKey)), at:scanTime('14:08') };
+    if (kind === 'newer_review') await storage.put({ [reviewKey]:newerReview });
+
+    const get = storage.get.bind(storage);
+    let injected = false;
+    t.mock.method(storage, 'get', async key => {
+      const value = await get(key);
+      if (!injected && key === readKey && kind !== 'newer_review') {
+        injected = true;
+        const newer = await scan('newer-location', scanTime('14:09'), { target:{ zone:'class', loc:'102' } });
+        assert.equal(newer.json.result.state_loc, '102');
+      }
+      return value;
+    });
+    const older = await scan('raced-office', scanTime('14:05'), fields);
+    const priorZone = repeat ? 'office' : 'off_campus';
+    assert.deepEqual(older.json.result, {
+      ...superseded, state_zone:priorZone, state_loc:repeat ? officeLocation : 'off_campus',
+      state_label:repeat ? 'Main Office' : 'off_campus', after_school_home_room:null
+    });
+    assert.deepEqual(Object.keys(operations.at(-1)[1]), [officeReceipt('raced-office')]);
+    assert.equal(injected, kind !== 'newer_review');
+    if (kind === 'newer_review') {
+      assert.deepEqual(await storage.get(reviewKey), newerReview);
+      assert.deepEqual(await read(), dismissed);
+    } else {
+      assert.equal((await read()).loc, '102');
+      assert.equal((await read()).location_evidence_at, scanTime('14:09'));
+    }
+  }
 });
 
 test('AttendanceDO lets recovered earlier Present evidence repair Late and never the reverse', async () => {
@@ -104,7 +377,7 @@ test('AttendanceDO lets recovered earlier Present evidence repair Late and never
 });
 
 classSessionTest('ClassSessionDO makes the second class scan a two-step event and finalizes the same ID with a reason', async (ClassSessionDO) => {
-  const { state, operations } = trackedClassSessionState();
+  const { state, operations } = trackedStorageState();
   const obj = new ClassSessionDO(state, {});
 
   const first = await doPost(obj, '/scan_event', { osis:'1', event_id:'class-1', whenISO:'2026-09-01T14:00:00.000Z' });
@@ -463,8 +736,7 @@ test('LogBufferDO leaves all D1-only queue rows in place on partial acknowledgme
 });
 
 
-test('Bathroom state self-heals when a newer physical scan is at a different bathroom', async () => {
-  const { StudentLocationDO } = await loadWorker();
+studentLocationTest('Bathroom state self-heals when a newer physical scan is at a different bathroom', async ({ StudentLocationDO }) => {
   const state = mockState();
   const obj = new StudentLocationDO(state, {});
   const common = { osis:'2', date:'2026-09-01', mode:'bathroom', student_name:'B', sex:'F', capacity:2 };
@@ -480,7 +752,7 @@ test('Bathroom state self-heals when a newer physical scan is at a different bat
 
 classSessionTest('ClassSession read repairs legacy expected-room evidence that was missing firstInISO', async (ClassSessionDO) => {
   const { effectiveClassSessionOut_ } = await loadWorker();
-  const { state, operations } = trackedClassSessionState();
+  const { state, operations } = trackedStorageState();
   await state.storage.put('state', {
     v:1,
     updatedAtISO:'2026-09-03T15:00:00.000Z',
@@ -525,8 +797,7 @@ classSessionTest('ClassSession OUT clock starts once and later away evidence doe
 });
 
 
-test('LiveLocation physical evidence ordering survives newer Staff Pull metadata and rejects older physical rewinds', async () => {
-  const { StudentLocationDO } = await loadWorker();
+studentLocationTest('LiveLocation physical evidence ordering survives newer Staff Pull metadata and rejects older physical rewinds', async ({ StudentLocationDO }) => {
   const state = mockState();
   const obj = new StudentLocationDO(state, {});
 
@@ -702,8 +973,7 @@ classSessionTest('Staff Pull keeps one ClassSession OUT clock through release un
 });
 
 
-test('legacy LiveLocation rows use updated_at as a conservative migration barrier until dedicated evidence is stamped', async () => {
-  const { StudentLocationDO } = await loadWorker();
+studentLocationTest('legacy LiveLocation rows use updated_at as a conservative migration barrier until dedicated evidence is stamped', async ({ StudentLocationDO }) => {
   const state = mockState();
   await state.storage.put('s:10', {
     osis:'10',
@@ -785,8 +1055,7 @@ test('AttendanceDO keeps the actual teacher observation time for Arrival Window 
 
 
 
-test('after-school classroom home is atomically first-write-wins across kiosk rooms', async () => {
-  const { StudentLocationDO } = await loadWorker();
+studentLocationTest('after-school classroom home is atomically first-write-wins across kiosk rooms', async ({ StudentLocationDO }) => {
   const state = mockState();
   const obj = new StudentLocationDO(state, {});
   const common = { osis:'after-1', date:'2026-09-02', mode:'after_school_class', student_name:'After School' };
@@ -961,7 +1230,7 @@ classSessionTest('after-school physical_evidence does not manufacture OUT before
 });
 
 classSessionTest('ClassSession expires stored state only after 18 hours, before any legacy repair', async (ClassSessionDO) => {
-  const { state, operations } = trackedClassSessionState();
+  const { state, operations } = trackedStorageState();
   const obj = new ClassSessionDO(state, {});
   const previous = {
     v:1,
@@ -984,7 +1253,7 @@ classSessionTest('ClassSession expires stored state only after 18 hours, before 
 });
 
 classSessionTest('ClassSession distinguishes cafeteria scans, classroom scans, and ordered physical returns for away intervals', async (ClassSessionDO) => {
-  const { state, operations } = trackedClassSessionState();
+  const { state, operations } = trackedStorageState();
   const obj = new ClassSessionDO(state, {});
   const osis = '1';
   const bell = '2026-09-03T14:00:00.000Z';
@@ -1045,7 +1314,7 @@ classSessionTest('ClassSession distinguishes cafeteria scans, classroom scans, a
 });
 
 classSessionTest('ClassSession guarded mutations persist before logging and preserve restore and clear payloads', async (ClassSessionDO, t) => {
-  const { state, operations } = trackedClassSessionState();
+  const { state, operations } = trackedStorageState();
   const obj = new ClassSessionDO(state, {});
   const osis = '1';
   const other = '2';

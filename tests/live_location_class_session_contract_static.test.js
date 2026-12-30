@@ -4,6 +4,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const ROOT = path.resolve(__dirname, '..', '..');
 const worker = fs.readFileSync(path.join(ROOT, 'cf-redcake/red-cake-77d5/src/worker.js'), 'utf8');
+const scanEvent = fs.readFileSync(path.join(ROOT, 'cf-redcake/red-cake-77d5/src/durable-objects/student-location-scan-event.js'), 'utf8');
 const classSessionDO = fs.readFileSync(path.join(ROOT, 'cf-redcake/red-cake-77d5/src/durable-objects/class-session.js'), 'utf8');
 const attendance = fs.readFileSync(path.join(ROOT, 'cf-redcake/red-cake-77d5/src/durable-objects/attendance.js'), 'utf8');
 const studentLocationPhonePass = fs.readFileSync(path.join(ROOT, 'cf-redcake/red-cake-77d5/src/durable-objects/student-location-phone-pass.js'), 'utf8');
@@ -46,8 +47,8 @@ test('authoritative scanner projection has explicit no-op/test, rear entrance, l
   assert.match(worker, /unconfigured_scan/);
   assert.match(worker, /SCANNER NOT CONFIGURED/);
   assert.match(worker, /test_scan/);
-  assert.match(worker, /auto_closed_previous_bathroom/);
-  assert.match(worker, /NOT ALLOWED — HALLWAY/);
+  assert.match(scanEvent, /auto_closed_previous_bathroom/);
+  assert.match(scanEvent, /NOT ALLOWED — HALLWAY/);
   assert.match(worker, /projectClassSessionFromScanEvidence_/);
 });
 
