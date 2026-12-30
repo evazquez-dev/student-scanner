@@ -5,6 +5,7 @@ const path = require('node:path');
 
 const root = path.resolve(__dirname, '..', '..');
 const worker = fs.readFileSync(path.join(root, 'cf-redcake', 'red-cake-77d5', 'src', 'worker.js'), 'utf8');
+const handler = fs.readFileSync(path.join(root, 'cf-redcake', 'red-cake-77d5', 'src', 'routes', 'authoritative-scan-event.js'), 'utf8');
 const service = fs.readFileSync(path.join(root, 'cf-redcake', 'red-cake-77d5', 'src', 'services', 'fidelity-d1.js'), 'utf8');
 const kiosk = fs.readFileSync(path.join(root, 'student-scanner', 'index.html'), 'utf8');
 const fidelityUi = fs.readFileSync(path.join(root, 'student-scanner', 'admin', 'fidelity.js'), 'utf8');
@@ -17,8 +18,8 @@ test('successful physical scan Fidelity is owned by the authoritative Worker pat
   assert.match(worker, /ny_date:\s*date/);
   assert.match(worker, /authoritative_source:\s*"worker_scan_event"/);
 
-  const calls = worker.match(/captureAuthoritativeScanSuccessFidelity_\(/g) || [];
-  assert.ok(calls.length >= 3, 'expected helper definition plus class-needs-reason and final-success calls');
+  const calls = handler.match(/captureAuthoritativeScanSuccessFidelity_\(/g) || [];
+  assert.ok(calls.length >= 2, 'expected class-needs-reason and final-success calls');
 });
 
 test('successful scan Fidelity uses the immutable scan event identity for retry dedupe', () => {

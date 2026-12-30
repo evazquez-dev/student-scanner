@@ -6,7 +6,7 @@ const path = require('node:path');
 const ROOT = path.resolve(__dirname, '..', '..');
 const route = fs.readFileSync(path.join(ROOT, 'cf-redcake/red-cake-77d5/src/routes/attendance-outreach.js'), 'utf8');
 const service = fs.readFileSync(path.join(ROOT, 'cf-redcake/red-cake-77d5/src/services/attendance-outreach.js'), 'utf8');
-const worker = fs.readFileSync(path.join(ROOT, 'cf-redcake/red-cake-77d5/src/worker.js'), 'utf8');
+const scanHandler = fs.readFileSync(path.join(ROOT, 'cf-redcake/red-cake-77d5/src/routes/authoritative-scan-event.js'), 'utf8');
 
 test('Attendance Outreach is admin-scoped and verification mutations retain origin/View-As guards', () => {
   assert.match(route, /attendance_outreach \|\| access\?\.can\?\.attendance_status \|\| isAdminLike/);
@@ -22,9 +22,9 @@ test('office verification is stored separately and never mutates StudentLocation
 });
 
 test('morning scans stamp durable morning-entry evidence for later outreach classification', () => {
-  assert.match(worker, /morning_entry_date:\s*date/);
-  assert.match(worker, /morning_entry_at:\s*whenISO/);
-  assert.match(worker, /morning_entry_location:\s*location/);
+  assert.match(scanHandler, /morning_entry_date:\s*date/);
+  assert.match(scanHandler, /morning_entry_at:\s*whenISO/);
+  assert.match(scanHandler, /morning_entry_location:\s*location/);
 });
 
 test('live communication completion reads only Attendance-category records', () => {

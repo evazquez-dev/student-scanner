@@ -4,6 +4,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const ROOT = path.resolve(__dirname, '..', '..');
 const worker = fs.readFileSync(path.join(ROOT, 'cf-redcake/red-cake-77d5/src/worker.js'), 'utf8');
+const scanHandler = fs.readFileSync(path.join(ROOT, 'cf-redcake/red-cake-77d5/src/routes/authoritative-scan-event.js'), 'utf8');
 const liveLocationUpdate = fs.readFileSync(path.join(ROOT, 'cf-redcake/red-cake-77d5/src/services/live-location-update.js'), 'utf8');
 const studentLocation = fs.readFileSync(path.join(ROOT, 'cf-redcake/red-cake-77d5/src/durable-objects/student-location.js'), 'utf8');
 const scanEvent = fs.readFileSync(path.join(ROOT, 'cf-redcake/red-cake-77d5/src/durable-objects/student-location-scan-event.js'), 'utf8');
@@ -53,12 +54,12 @@ test('Holds do not disable teacher physical observations', () => {
 test('authoritative scanner projection has explicit no-op/test, rear entrance, lunch-denied hallway and bathroom self-heal contracts', () => {
   assert.match(worker, /function scanEventIsCampusEntrance_/);
   assert.match(worker, /rear entrance|rear_entrance/i);
-  assert.match(worker, /unconfigured_scan/);
-  assert.match(worker, /SCANNER NOT CONFIGURED/);
-  assert.match(worker, /test_scan/);
+  assert.match(scanHandler, /unconfigured_scan/);
+  assert.match(scanHandler, /SCANNER NOT CONFIGURED/);
+  assert.match(scanHandler, /test_scan/);
   assert.match(scanEvent, /auto_closed_previous_bathroom/);
   assert.match(scanEvent, /NOT ALLOWED — HALLWAY/);
-  assert.match(worker, /projectClassSessionFromScanEvidence_/);
+  assert.match(scanHandler, /projectClassSessionFromScanEvidence_/);
 });
 
 test('Phone Pass separates sent-to-pickup from physical pickup and both are student evidence', () => {

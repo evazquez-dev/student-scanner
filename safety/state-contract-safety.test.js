@@ -4,6 +4,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const ROOT = path.resolve(__dirname, '..', '..');
 const worker = fs.readFileSync(path.join(ROOT, 'cf-redcake/red-cake-77d5/src/worker.js'), 'utf8');
+const scanHandler = fs.readFileSync(path.join(ROOT, 'cf-redcake/red-cake-77d5/src/routes/authoritative-scan-event.js'), 'utf8');
 const studentLocation = fs.readFileSync(path.join(ROOT, 'cf-redcake/red-cake-77d5/src/durable-objects/student-location.js'), 'utf8');
 const scanEvent = fs.readFileSync(path.join(ROOT, 'cf-redcake/red-cake-77d5/src/durable-objects/student-location-scan-event.js'), 'utf8');
 const classSessionDO = fs.readFileSync(path.join(ROOT, 'cf-redcake/red-cake-77d5/src/durable-objects/class-session.js'), 'utf8');
@@ -38,9 +39,9 @@ test('SAFETY: Teacher IN is intentional and future periods are viewable but cann
 });
 
 test('SAFETY: generic and test scanners cannot mutate production state', () => {
-  assert.match(worker, /result_action: "test_scan"/);
-  assert.match(worker, /result_action: "unconfigured_scan"/);
-  assert.match(worker, /mode: "noop"/);
+  assert.match(scanHandler, /result_action: "test_scan"/);
+  assert.match(scanHandler, /result_action: "unconfigured_scan"/);
+  assert.match(scanHandler, /mode: "noop"/);
   assert.match(scanner, /SCANNER NOT CONFIGURED/);
   assert.match(scanner, /NO STATE CHANGE/);
 });

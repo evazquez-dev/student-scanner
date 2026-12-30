@@ -5,6 +5,7 @@ const path = require('node:path');
 
 const root = path.resolve(__dirname, '..', '..');
 const worker = fs.readFileSync(path.join(root, 'cf-redcake', 'red-cake-77d5', 'src', 'worker.js'), 'utf8');
+const handler = fs.readFileSync(path.join(root, 'cf-redcake', 'red-cake-77d5', 'src', 'routes', 'authoritative-scan-event.js'), 'utf8');
 const classSessionDO = fs.readFileSync(path.join(root, 'cf-redcake', 'red-cake-77d5', 'src', 'durable-objects', 'class-session.js'), 'utf8');
 const html = fs.readFileSync(path.join(root, 'student-scanner', 'index.html'), 'utf8');
 
@@ -29,7 +30,6 @@ test('attendance config is cached in-isolate and late-minute lookup reuses it', 
 });
 
 test('common kiosk scans use lazy LiveLocation reads instead of a mandatory global DO GET', () => {
-  const handler = between(worker, 'async function handleAuthoritativeScanEvent_', '__name(handleAuthoritativeScanEvent_');
   assert.match(handler, /const ensureLive = async \(\) =>/);
   assert.doesNotMatch(handler, /let live = null;\s*try \{ live = await getStudentLocState_/);
   assert.match(handler, /normalizeSeniorOutInState\(await ensureLive\(\), date\)/);
@@ -48,7 +48,6 @@ test('common kiosk scans use lazy LiveLocation reads instead of a mandatory glob
 });
 
 test('authoritative class scans do not re-read/rewrite ClassSession and post-state work runs in parallel', () => {
-  const handler = between(worker, 'async function handleAuthoritativeScanEvent_', '__name(handleAuthoritativeScanEvent_');
   assert.match(handler, /classSessionAlreadyAuthoritative/);
   // EAGLENEST_ATTENDANCE_AFTER_SCAN_BATCH3_YESNO_V3: first physical check-in is a ClassSession-owned action.
   assert.match(handler, /"class_first", "class_repeat", "class_back", "class_physical_checkin", "class_out", "class_cancelled", "class_superseded"/);
@@ -69,12 +68,10 @@ test('confirmed logging keeps durable acknowledgement on the critical path but d
   assert.match(logDo, /const preparedRows = \[\]/);
   assert.match(logDo, /await enrichLogPayload_\(this\.env, prepared\)/);
 
-  const handler = between(worker, 'async function handleAuthoritativeScanEvent_', '__name(handleAuthoritativeScanEvent_');
   assert.match(handler, /\{ deferEnrichment: true \}/);
 });
 
 test('Worker and kiosk expose performance timings without adding a per-scan telemetry request', () => {
-  const handler = between(worker, 'async function handleAuthoritativeScanEvent_', '__name(handleAuthoritativeScanEvent_');
   assert.match(handler, /student_location_ms/);
   assert.match(handler, /class_session_ms/);
   assert.match(handler, /attendance_ms/);
