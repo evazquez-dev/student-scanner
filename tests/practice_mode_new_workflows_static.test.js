@@ -4,6 +4,7 @@ const path = require('node:path');
 
 const root = path.resolve(__dirname, '..', '..');
 const worker = fs.readFileSync(path.join(root, 'cf-redcake/red-cake-77d5/src/worker.js'), 'utf8');
+const afterSchoolRoomAttendance = fs.readFileSync(path.join(root, 'cf-redcake/red-cake-77d5/src/routes/after-school-room-attendance.js'), 'utf8');
 const index = fs.readFileSync(path.join(root, 'cf-redcake/red-cake-77d5/src/index.js'), 'utf8');
 const diagnostics = fs.readFileSync(path.join(root, 'cf-redcake/red-cake-77d5/src/routes/attendance-diagnostics.js'), 'utf8');
 const incidents = fs.readFileSync(path.join(root, 'cf-redcake/red-cake-77d5/src/routes/incidents.js'), 'utf8');
@@ -47,8 +48,8 @@ assert.match(worker, /obligation_source: action === "cancel" \? "after_school_re
 
 // After-school manual movement reuses the mode-scoped location and log stack.
 assert.match(worker, /path === "\/admin\/after_school\/toggle"/);
-assert.match(worker, /await updateCurrentLocationKV\(env, params, ctx\)/);
-assert.match(worker, /source: "teacher_attendance"/);
+assert.match(afterSchoolRoomAttendance, /await updateCurrentLocationKV\(env, params, ctx\)/);
+assert.match(afterSchoolRoomAttendance, /source: "teacher_attendance"/);
 
 // Staff Pull uses the same mode-scoped StudentLocation/ClassSession/log stack.
 for (const route of ['pull', 'release']) {

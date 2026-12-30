@@ -4,6 +4,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const ROOT = path.resolve(__dirname, '..', '..');
 const worker = fs.readFileSync(path.join(ROOT, 'cf-redcake/red-cake-77d5/src/worker.js'), 'utf8');
+const afterSchoolRoomAttendance = fs.readFileSync(path.join(ROOT, 'cf-redcake/red-cake-77d5/src/routes/after-school-room-attendance.js'), 'utf8');
 const teacherSubmit = fs.readFileSync(path.join(ROOT, 'cf-redcake/red-cake-77d5/src/routes/teacher-attendance-submit.js'), 'utf8');
 const teacher = fs.readFileSync(path.join(ROOT, 'student-scanner/admin/teacher_attendance.js'), 'utf8');
 const teacherRead = fs.readFileSync(path.join(ROOT, 'cf-redcake/red-cake-77d5/src/services/teacher-attendance-read.js'), 'utf8');
@@ -22,7 +23,7 @@ test('SAFETY: hold obligations cannot overwrite credible physical location', () 
   assert.doesNotMatch(staffPull, /next\.loc\s*=/);
   assert.doesNotMatch(worker, /zone: "hallway",\s*loc: "hallway",\s*source: "staff_release"/);
   assert.doesNotMatch(reflection, /legacyPatch = [\s\S]{0,80}zone: 'hallway'/);
-  assert.match(worker, /With Staff: \$\{staffLabel\}/);
+  assert.match(afterSchoolRoomAttendance, /With Staff: \$\{staffLabel\}/);
 });
 
 test('SAFETY: Teacher IN is intentional and future periods are viewable but cannot be edited', () => {
