@@ -10,6 +10,7 @@ const index = read('cf-redcake/red-cake-77d5/src/index.js');
 const route = read('cf-redcake/red-cake-77d5/src/routes/academic-roster.js');
 const service = read('cf-redcake/red-cake-77d5/src/services/academic-roster.js');
 const worker = read('cf-redcake/red-cake-77d5/src/worker.js');
+const scheduleAdmin = read('cf-redcake/red-cake-77d5/src/routes/schedule-admin.js');
 const readme = read('cf-redcake/red-cake-77d5/src/README.md');
 const gas = read('Google Apps Script/clasp-projects/student-scanner-gas/Code.js');
 
@@ -57,7 +58,8 @@ test('dedicated GAS academic push already targets modular endpoint without GAS c
 
 test('schedule bundle remains an explicit legacy bridge for its optional academic payload', () => {
   assert.ok(worker.includes('path === "/admin/push_schedule_bundle"'));
-  assert.match(worker, /payload\.academic_roster_source/);
+  assert.match(worker, /return await handlePushScheduleBundle\(req, env, who, scheduleAdminRouteDeps\)/);
+  assert.match(scheduleAdmin, /payload\.academic_roster_source/);
   assert.match(readme, /push_schedule_bundle/);
   assert.match(readme, /legacy bridge/i);
 });
