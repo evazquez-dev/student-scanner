@@ -6,6 +6,7 @@ const path = require('node:path');
 const ROOT = path.resolve(__dirname, '..');
 const read = (rel) => fs.readFileSync(path.join(ROOT, rel), 'utf8');
 const worker = read('../cf-redcake/red-cake-77d5/src/worker.js');
+const communicationCategories = read('../cf-redcake/red-cake-77d5/src/services/communication-categories.js');
 const adminHtml = read('admin/index.html');
 const adminJs = read('admin/admin.js');
 const contactsHtml = read('admin/student_contacts.html');
@@ -13,9 +14,9 @@ const contactsJs = read('admin/student_contacts.js');
 const behaviorGas = read('../Google Apps Script/clasp-projects/behavioral-endpoint/Code.js');
 
 test('communication categories are centrally stored with current defaults', () => {
-  assert.match(worker, /COMMUNICATION_CATEGORIES_KEY = "communication_categories_v1"/);
-  assert.match(worker, /DEFAULT_COMMUNICATION_CATEGORIES = \["Attendance", "Behavior", "Academic", "Enrollment", "Positive Contact", "General", "Other"\]/);
-  assert.match(worker, /async function loadCommunicationCategories_/);
+  assert.match(communicationCategories, /COMMUNICATION_CATEGORIES_KEY = 'communication_categories_v1'/);
+  assert.match(communicationCategories, /DEFAULT_COMMUNICATION_CATEGORIES = \['Attendance', 'Behavior', 'Academic', 'Enrollment', 'Positive Contact', 'General', 'Other'\]/);
+  assert.match(communicationCategories, /export async function loadCommunicationCategories\(env\)/);
 });
 
 test('communication category endpoint is staff-readable and super-admin writable', () => {
@@ -26,7 +27,7 @@ test('communication category endpoint is staff-readable and super-admin writable
 });
 
 test('new communication writes must use a currently configured category', () => {
-  assert.match(worker, /configuredCategories = await loadCommunicationCategories_\(env\)/);
+  assert.match(worker, /configuredCategories = await loadCommunicationCategories\(env\)/);
   assert.match(worker, /error: "invalid_category", allowed_categories: configuredCategories/);
   assert.match(worker, /body\.category = canonicalCategory/);
 });
