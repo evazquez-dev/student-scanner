@@ -7,6 +7,7 @@ const ROOT = path.resolve(__dirname, '..', '..');
 const read = (rel) => fs.readFileSync(path.join(ROOT, rel), 'utf8');
 
 const worker = read('cf-redcake/red-cake-77d5/src/worker.js');
+const cron = read('cf-redcake/red-cake-77d5/src/services/attendance-snapshot-cron.js');
 const index = read('cf-redcake/red-cake-77d5/src/index.js');
 const wrangler = read('cf-redcake/red-cake-77d5/wrangler.jsonc');
 
@@ -40,7 +41,8 @@ test('working Meeting Attendance GAS bridge and attendance computation stay inta
   assert.match(wrangler, /"WORKER_PUSH_URL"\s*:/);
   assert.match(worker, /path === "\/admin\/meeting\/preview"/);
   assert.match(worker, /path === "\/admin\/attendance\/final_export"/);
-  assert.match(worker, /async function runAttendanceSnapshotCron\b/);
+  assert.match(cron, /async function runAttendanceSnapshotCron\b/);
+  assert.match(worker, /ctx\.waitUntil\(runAttendanceSnapshotCron\(env\)\)/);
   assert.match(worker, /function computeMeetingPreview\b/);
   assert.match(worker, /handleContactCachePush_/);
 });

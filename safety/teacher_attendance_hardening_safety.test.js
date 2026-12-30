@@ -4,7 +4,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 
 const ROOT = path.resolve(__dirname, '..', '..');
-const worker = fs.readFileSync(path.join(ROOT, 'cf-redcake/red-cake-77d5/src/worker.js'), 'utf8');
+const cron = fs.readFileSync(path.join(ROOT, 'cf-redcake/red-cake-77d5/src/services/attendance-snapshot-cron.js'), 'utf8');
 const teacherClassSession = fs.readFileSync(path.join(ROOT, 'cf-redcake/red-cake-77d5/src/routes/teacher-class-session.js'), 'utf8');
 const teacherSubmit = fs.readFileSync(path.join(ROOT, 'cf-redcake/red-cake-77d5/src/routes/teacher-attendance-submit.js'), 'utf8');
 const teacher = fs.readFileSync(path.join(ROOT, 'student-scanner/admin/teacher_attendance.js'), 'utf8');
@@ -42,7 +42,7 @@ test('SAFETY: a transient GAS failure is not acknowledged as a completed duplica
 });
 
 test('SAFETY: a failed period-final handoff remains retryable', () => {
-  assert.match(worker, /done_gas_failed/);
-  assert.match(worker, /cron_final_retry/);
-  assert.match(worker, /final retry failed/);
+  assert.match(cron, /done_gas_failed/);
+  assert.match(cron, /cron_final_retry/);
+  assert.match(cron, /final retry failed/);
 });

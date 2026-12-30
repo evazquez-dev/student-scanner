@@ -5,6 +5,7 @@ const path = require('node:path');
 
 const ROOT = path.resolve(__dirname, '..', '..');
 const worker = fs.readFileSync(path.join(ROOT, 'cf-redcake/red-cake-77d5/src/worker.js'), 'utf8');
+const cron = fs.readFileSync(path.join(ROOT, 'cf-redcake/red-cake-77d5/src/services/attendance-snapshot-cron.js'), 'utf8');
 const attendance = fs.readFileSync(path.join(ROOT, 'cf-redcake/red-cake-77d5/src/durable-objects/attendance.js'), 'utf8');
 const teacherClassSession = fs.readFileSync(path.join(ROOT, 'cf-redcake/red-cake-77d5/src/routes/teacher-class-session.js'), 'utf8');
 const teacherSubmit = fs.readFileSync(path.join(ROOT, 'cf-redcake/red-cake-77d5/src/routes/teacher-attendance-submit.js'), 'utf8');
@@ -93,9 +94,9 @@ test('partial Teacher Attendance failures remain staged in the browser', () => {
 });
 
 test('failed final GAS batches have an automatic durable-snapshot retry path', () => {
-  assert.match(worker, /doneVal !== "done_gas_failed"/);
-  assert.match(worker, /source: "cron_final_retry"/);
-  assert.match(worker, /requestId: `final:\$\{date\}:\$\{periodLocal\}`/);
+  assert.match(cron, /doneVal !== "done_gas_failed"/);
+  assert.match(cron, /source: "cron_final_retry"/);
+  assert.match(cron, /requestId: `final:\$\{date\}:\$\{periodLocal\}`/);
   assert.doesNotMatch(teacherSubmit, /endDoneState === "done_gas_failed" \|\|\s*endDoneState === "empty"/);
 });
 
