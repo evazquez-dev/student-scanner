@@ -6,6 +6,7 @@ const { pathToFileURL } = require('node:url');
 
 const workerPath = path.resolve(__dirname, '../../cf-redcake/red-cake-77d5/src/worker.js');
 const workerSource = fs.readFileSync(workerPath, 'utf8');
+const visitorDeskSource = fs.readFileSync(path.join(path.dirname(workerPath), 'durable-objects/visitor-desk.js'), 'utf8');
 const wrangler = JSON.parse(fs.readFileSync(path.resolve(__dirname, '../../cf-redcake/red-cake-77d5/wrangler.jsonc'), 'utf8'));
 
 async function loadWorker() {
@@ -52,7 +53,7 @@ class FakeStorage {
 }
 
 class FakeState {
-  constructor() { this.storage = new FakeStorage(); }
+  constructor(storage = new FakeStorage()) { this.storage = storage; }
   blockConcurrencyWhile(fn) { return fn(); }
 }
 
@@ -116,10 +117,16 @@ function fakeJpeg(bytes = 64) {
   return arr;
 }
 
-async function pairedKioskVisit(mod, instance, visitor = {}) {
+async function pairKiosk(instance) {
   const code = await doJson(instance, '/create_pair_code', { actor_email: 'security@example.org', label: 'iPad' });
+  assert.equal(code.data.ok, true);
   const pair = await doJson(instance, '/pair', { code: code.data.code, label: 'iPad', ip: '192.0.2.10' });
   assert.equal(pair.data.ok, true);
+  return pair.data.kiosk_credential;
+}
+
+async function pairedKioskVisit(instance, visitor = {}) {
+  const credential = await pairKiosk(instance);
   const payload = {
     visitor_first_name: 'Retry',
     visitor_last_name: 'Guest',
@@ -128,27 +135,34 @@ async function pairedKioskVisit(mod, instance, visitor = {}) {
     purpose: 'meeting',
     ...visitor
   };
-  const submit = await doJson(instance, '/submit', { kiosk_credential: pair.data.kiosk_credential, dedupe_key: 'same-submit', visitor: payload });
+  const submit = await doJson(instance, '/submit', { kiosk_credential: credential, dedupe_key: 'same-submit', visitor: payload });
   assert.equal(submit.data.ok, true);
-  return { credential: pair.data.kiosk_credential, visit: submit.data.visit, dedupe: 'same-submit' };
+  return { credential, visit: submit.data.visit, dedupe: 'same-submit' };
 }
 
 (async () => {
   const mod = await loadWorker();
+  const { VisitorDeskDO } = await import(pathToFileURL(path.join(path.dirname(workerPath), 'index.js')).href);
+  const worker = await import(pathToFileURL(workerPath).href);
+  assert.equal(VisitorDeskDO, worker.VisitorDeskDO);
+  assert.equal(VisitorDeskDO.name, 'VisitorDeskDO');
 
   {
     assert.equal(fs.existsSync(path.resolve(__dirname, '../../cf-redcake/.env.production')), false, 'local production secret file must not be packaged');
     const photoBinding = (wrangler.r2_buckets || []).find((b) => b.binding === 'VISITOR_PHOTOS');
     assert.ok(photoBinding, 'wrangler.jsonc should define VISITOR_PHOTOS R2 binding');
     assert.equal(photoBinding.bucket_name, 'eaglenest-visitor-photos');
+    assert.equal(wrangler.durable_objects.bindings.find((b) => b.name === 'VISITOR_DESK_DO')?.class_name, VisitorDeskDO.name);
+    assert.ok(wrangler.migrations.find((m) => m.tag === 'v7')?.new_sqlite_classes.includes(VisitorDeskDO.name));
   }
 
   {
     assert.doesNotMatch(workerSource, /student_pickup/, 'Visitor Worker must not expose Visitor Student Pickup behavior');
+    assert.doesNotMatch(visitorDeskSource, /student_pickup/, 'Visitor Desk state must not include Student Pickup behavior');
     assert.doesNotMatch(workerSource, /\/admin\/visitor\/link_student/, 'Visitor student-link route must be removed');
     assert.doesNotMatch(workerSource, /\/admin\/visitor\/student_search/, 'Visitor student search route must be removed');
     assert.doesNotMatch(workerSource, /\/admin\/visitor\/student_pickup_complete/, 'Visitor pickup route must be removed');
-    assert.doesNotMatch(workerSource, /\/pickup_begin|\/pickup_complete|\/pickup_fail/, 'VisitorDeskDO pickup routes must be removed');
+    assert.doesNotMatch(visitorDeskSource, /\/pickup_begin|\/pickup_complete|\/pickup_fail/, 'VisitorDeskDO pickup routes must be removed');
     assert.match(workerSource, /function\s+applyEarlyDismissalEntries_/, 'standalone Early Dismissal helper must remain');
   }
 
@@ -174,7 +188,7 @@ async function pairedKioskVisit(mod, instance, visitor = {}) {
   }
 
   {
-    const instance = new mod.VisitorDeskDO(new FakeState(), {});
+    const instance = new VisitorDeskDO(new FakeState(), {});
     await instance.ready;
     const missingDob = await doJson(instance, '/staff_create', {
       actor_email: 'security@example.org',
@@ -267,7 +281,7 @@ async function pairedKioskVisit(mod, instance, visitor = {}) {
 
   {
     const state = new FakeState();
-    const instance = new mod.VisitorDeskDO(state, {
+    const instance = new VisitorDeskDO(state, {
       VISITOR_GAS_URL: 'https://visitor-gas.invalid/exec',
       VISITOR_GAS_SHARED_SECRET: 'test-secret'
     });
@@ -312,7 +326,7 @@ async function pairedKioskVisit(mod, instance, visitor = {}) {
 
   {
     const state = new FakeState();
-    const instance = new mod.VisitorDeskDO(state, {});
+    const instance = new VisitorDeskDO(state, {});
     await instance.ready;
     const code = await doJson(instance, '/create_pair_code', { actor_email: 'security@example.org', label: 'iPad' });
     const pair = await doJson(instance, '/pair', { code: code.data.code, label: 'iPad', ip: '192.0.2.10' });
@@ -356,9 +370,9 @@ async function pairedKioskVisit(mod, instance, visitor = {}) {
 
   {
     const state = new FakeState();
-    const instance = new mod.VisitorDeskDO(state, {});
+    const instance = new VisitorDeskDO(state, {});
     await instance.ready;
-    const { credential, visit, dedupe } = await pairedKioskVisit(mod, instance, {
+    const { credential, visit, dedupe } = await pairedKioskVisit(instance, {
       visitor_first_name: 'Returning',
       visitor_middle_name: 'Q',
       visitor_last_name: 'Parent',
@@ -366,17 +380,34 @@ async function pairedKioskVisit(mod, instance, visitor = {}) {
       purpose: 'meeting',
       returning_opt_in: true
     });
-    const photoId = mod.newVisitorPhotoId_();
-    const attached = await doJson(instance, '/attach_photo', {
+    const otherCredential = await pairKiosk(instance);
+    const photoRequest = {
       visit_id: visit.visit_id,
       kiosk_credential: credential,
       dedupe_key: dedupe,
-      photo_id: photoId,
       source: 'kiosk_camera'
+    };
+    for (const invalid of [{ kiosk_credential: otherCredential }, { dedupe_key: 'wrong-submit' }]) {
+      const denied = await doJson(instance, '/authorize_photo', { ...photoRequest, ...invalid });
+      assert.equal(denied.resp.status, 403);
+      assert.equal(denied.data.error, 'photo_visit_forbidden');
+    }
+    const authorized = await doJson(instance, '/authorize_photo', photoRequest);
+    assert.equal(authorized.resp.status, 200);
+    assert.equal(authorized.data.visit.visit_id, visit.visit_id);
+    assert.equal(authorized.data.old_photo_id, '');
+
+    const photoId = mod.newVisitorPhotoId_();
+    const attached = await doJson(instance, '/attach_photo', {
+      ...photoRequest,
+      photo_id: photoId
     });
     assert.equal(attached.data.ok, true);
     const admitted = await doJson(instance, '/admit', { visit_id: visit.visit_id, actor_email: 'security@example.org' });
     assert.equal(admitted.data.ok, true);
+    const afterAdmission = await doJson(instance, '/authorize_photo', photoRequest);
+    assert.equal(afterAdmission.resp.status, 403);
+    assert.equal(afterAdmission.data.error, 'photo_visit_forbidden');
     assert.match(admitted.data.returning_pass.qr_text, /^ENVISITOR:[A-Za-z0-9_-]{64,220}$/);
     assert.equal(admitted.data.profile.visitor_type, 'parent_guardian');
     assert.equal(admitted.data.profile.latest_photo_id, photoId);
@@ -406,20 +437,30 @@ async function pairedKioskVisit(mod, instance, visitor = {}) {
     assert.equal(scan.photo_current, true, 'current-month profile photo with live R2 object should be reusable');
     assert.equal(JSON.stringify(scan).includes(plaintextToken), false, 'kiosk scan response must not echo reusable token');
 
+    const returningVisitor = {
+      visitor_first_name: scan.profile.visitor_first_name,
+      visitor_middle_name: scan.profile.visitor_middle_name,
+      visitor_last_name: scan.profile.visitor_last_name,
+      date_of_birth: scan.profile.date_of_birth,
+      visitor_type: 'parent_guardian',
+      purpose: 'meeting',
+      returning_claim: scan.claim
+    };
+    const wrongKiosk = await doJson(instance, '/submit', {
+      kiosk_credential: otherCredential,
+      dedupe_key: 'returning-claim-submit',
+      visitor: returningVisitor
+    });
+    assert.equal(wrongKiosk.resp.status, 403);
+    assert.equal(wrongKiosk.data.error, 'kiosk_forbidden');
+    assert.equal((await state.storage.get(`return_claim:${scan.claim}`)).used_at, '');
+
     const returningSubmit = await mod.handleVisitorKioskRoute_(new Request('https://worker.example/visitor/kiosk/submit', {
       method: 'POST',
       headers: { 'content-type': 'application/json', 'x-visitor-kiosk': credential },
       body: JSON.stringify({
         dedupe_key: 'returning-claim-submit',
-        visitor: {
-          visitor_first_name: scan.profile.visitor_first_name,
-          visitor_middle_name: scan.profile.visitor_middle_name,
-          visitor_last_name: scan.profile.visitor_last_name,
-          date_of_birth: scan.profile.date_of_birth,
-          visitor_type: 'parent_guardian',
-          purpose: 'meeting',
-          returning_claim: scan.claim
-        }
+        visitor: returningVisitor
       })
     }), env, ctx(), '/visitor/kiosk/submit');
     const returningData = await returningSubmit.json();
@@ -428,20 +469,23 @@ async function pairedKioskVisit(mod, instance, visitor = {}) {
     assert.equal(returningData.visit.photo_id, photoId);
     assert.equal(returningData.visit.photo_source, 'returning_profile_reuse');
     assert.equal(r2.map.size, 1, 'reused monthly photo should not upload a duplicate JPEG');
+    assert.ok((await state.storage.get(`return_claim:${scan.claim}`)).used_at);
+
+    const replay = await doJson(instance, '/submit', {
+      kiosk_credential: credential,
+      dedupe_key: 'returning-claim-submit',
+      visitor: returningVisitor
+    });
+    assert.equal(replay.data.duplicate, true);
+    assert.equal(replay.data.visit.visit_id, returningData.visit.visit_id);
 
     const reusedClaimAgain = await doJson(instance, '/submit', {
       kiosk_credential: credential,
       dedupe_key: 'returning-claim-reuse',
-      returning_claim: scan.claim,
-      visitor: {
-        visitor_first_name: 'Duplicate',
-        visitor_last_name: 'Parent',
-        date_of_birth: '1980-01-01',
-        visitor_type: 'parent_guardian',
-        purpose: 'meeting'
-      }
+      visitor: returningVisitor
     });
     assert.equal(reusedClaimAgain.resp.status, 409, 'returning check-in claims should be single-use after successful submit');
+    assert.equal(reusedClaimAgain.data.error, 'returning_claim_used');
 
     const secondAdmit = await doJson(instance, '/admit', { visit_id: returningData.visit.visit_id, actor_email: 'security@example.org' });
     assert.equal(secondAdmit.data.ok, true);
@@ -483,44 +527,76 @@ async function pairedKioskVisit(mod, instance, visitor = {}) {
 
   {
     const state = new FakeState();
-    const instance = new mod.VisitorDeskDO(state, {
+    const instance = new VisitorDeskDO(state, {
       VISITOR_GAS_URL: 'https://visitor-gas.invalid/exec',
       VISITOR_GAS_SHARED_SECRET: 'test-secret'
     });
     await instance.ready;
     const originalFetch = global.fetch;
-    global.fetch = async () => { throw new Error('network detail must not leak'); };
-    const created = await doJson(instance, '/staff_create', {
-      actor_email: 'security@example.org',
-      visitor: {
-        visitor_first_name: 'Network',
-        visitor_last_name: 'Failure',
-        date_of_birth: '1980-01-01',
-        visitor_type: 'school_guest',
-        purpose: 'meeting'
-      }
-    });
-    assert.equal(created.data.ok, true);
-    await instance.alarm();
-    let jobs = await state.storage.list({ prefix: 'persist:' });
-    assert.equal(jobs.size, 1);
-    let job = [...jobs.values()][0];
-    assert.equal(job.attempts, 1);
-    assert.equal(job.last_error, 'visitor_gas_network_error');
-    assert.equal(Number.isFinite(Number(job.next_attempt_ms)) && Number(job.next_attempt_ms) > Date.now(), true);
-    assert.equal(state.storage.alarmAt > 0, true);
+    const originalNow = Date.now;
+    const sent = [];
+    let now = Date.now();
+    Date.now = () => now;
+    global.fetch = async (url, { body }) => {
+      const form = new URLSearchParams(body);
+      sent.push({ url, action: form.get('action'), payload: JSON.parse(form.get('payload')) });
+      if (sent.length === 1) throw new Error('network detail must not leak');
+      return Response.json({ ok: true });
+    };
+    try {
+      const created = await doJson(instance, '/staff_create', {
+        actor_email: 'security@example.org',
+        visitor: {
+          visitor_first_name: 'Network',
+          visitor_last_name: 'Failure',
+          date_of_birth: '1980-01-01',
+          visitor_type: 'school_guest',
+          purpose: 'meeting'
+        }
+      });
+      assert.equal(created.data.ok, true);
+      const visitId = created.data.visit.visit_id;
+      const persistKey = `persist:${visitId}`;
+      const queued = await state.storage.get(persistKey);
+      assert.equal((await state.storage.get(`visit:${visitId}`)).status, 'waiting');
+      assert.equal(queued.action, 'createVisitor');
+      assert.equal(queued.attempts, 0);
+      assert.equal(created.data.persistence.pending_count, 1);
+      assert.equal(state.storage.alarmAt, now + 1_000);
+      assert.equal(sent.length, 0);
 
-    global.fetch = async () => new Response(JSON.stringify({ ok: true }), { status: 200 });
-    job = { ...job, next_attempt_ms: 0 };
-    await state.storage.put([...jobs.keys()][0], job);
-    await instance.alarm();
-    assert.equal((await state.storage.list({ prefix: 'persist:' })).size, 0);
-    global.fetch = originalFetch;
+      now = state.storage.alarmAt;
+      await instance.alarm();
+      const retry = await state.storage.get(persistKey);
+      assert.equal(retry.attempts, 1);
+      assert.equal(retry.last_error, 'visitor_gas_network_error');
+      assert.equal(retry.next_attempt_ms, now + 60_000);
+      assert.equal(state.storage.alarmAt, retry.next_attempt_ms);
+      assert.deepEqual(sent, [{
+        url: 'https://visitor-gas.invalid/exec',
+        action: 'createVisitor',
+        payload: { visit: queued.visit }
+      }]);
+
+      await instance.alarm();
+      assert.equal(sent.length, 1, 'alarm must respect the persisted backoff');
+      now = retry.next_attempt_ms;
+      await instance.alarm();
+      assert.equal(sent.length, 2);
+      assert.deepEqual(sent[1], sent[0]);
+      assert.equal(await state.storage.get(persistKey), undefined);
+      const { data } = await doJson(instance, '/state');
+      assert.deepEqual(data.persistence, { ok: true, pending_count: 0, oldest_pending_at: '', next_retry_at: '' });
+      assert.equal(data.waiting[0].visit_id, visitId);
+    } finally {
+      global.fetch = originalFetch;
+      Date.now = originalNow;
+    }
   }
 
   {
     const state = new FakeState();
-    const instance = new mod.VisitorDeskDO(state, {});
+    const instance = new VisitorDeskDO(state, {});
     await instance.ready;
     const now = Date.now();
     await state.storage.put('pair:111111', { expires_at_ms: now - 2 * 24 * 60 * 60 * 1000 });
@@ -543,9 +619,9 @@ async function pairedKioskVisit(mod, instance, visitor = {}) {
   }
 
   {
-    const instance = new mod.VisitorDeskDO(new FakeState(), {});
+    const instance = new VisitorDeskDO(new FakeState(), {});
     await instance.ready;
-    const { credential, visit, dedupe } = await pairedKioskVisit(mod, instance, {
+    const { credential, visit, dedupe } = await pairedKioskVisit(instance, {
       visitor_first_name: 'Maria',
       visitor_last_name: 'Rodriguez'
     });
@@ -590,9 +666,9 @@ async function pairedKioskVisit(mod, instance, visitor = {}) {
   }
 
   {
-    const instance = new mod.VisitorDeskDO(new FakeState(), {});
+    const instance = new VisitorDeskDO(new FakeState(), {});
     await instance.ready;
-    const { credential, visit } = await pairedKioskVisit(mod, instance);
+    const { credential, visit } = await pairedKioskVisit(instance);
     const r2 = new FakeR2();
     const env = { VISITOR_DESK_DO: doStub(instance), VISITOR_PHOTOS: r2 };
     const missingDedupe = new Request('https://worker.example/visitor/kiosk/photo', {
@@ -609,9 +685,9 @@ async function pairedKioskVisit(mod, instance, visitor = {}) {
   }
 
   {
-    const instance = new mod.VisitorDeskDO(new FakeState(), {});
+    const instance = new VisitorDeskDO(new FakeState(), {});
     await instance.ready;
-    const { credential, visit, dedupe } = await pairedKioskVisit(mod, instance);
+    const { credential, visit, dedupe } = await pairedKioskVisit(instance);
     const r2 = new FakeR2();
     const env = { VISITOR_DESK_DO: doStub(instance), VISITOR_PHOTOS: r2 };
     const invalidMime = new Request('https://worker.example/visitor/kiosk/photo', {
@@ -644,9 +720,9 @@ async function pairedKioskVisit(mod, instance, visitor = {}) {
   }
 
   {
-    const instance = new mod.VisitorDeskDO(new FakeState(), {});
+    const instance = new VisitorDeskDO(new FakeState(), {});
     await instance.ready;
-    const { credential, visit, dedupe } = await pairedKioskVisit(mod, instance);
+    const { credential, visit, dedupe } = await pairedKioskVisit(instance);
     const env = { VISITOR_DESK_DO: doStub(instance), VISITOR_PHOTOS: new FakeR2({ failPut: true }) };
     const failReq = new Request('https://worker.example/visitor/kiosk/photo', {
       method: 'POST',
@@ -667,7 +743,7 @@ async function pairedKioskVisit(mod, instance, visitor = {}) {
   }
 
   {
-    const instance = new mod.VisitorDeskDO(new FakeState(), {});
+    const instance = new VisitorDeskDO(new FakeState(), {});
     await instance.ready;
     const env = {
       ADMIN_TOKEN: 'admin-token',
@@ -711,7 +787,7 @@ async function pairedKioskVisit(mod, instance, visitor = {}) {
   }
 
   {
-    const instance = new mod.VisitorDeskDO(new FakeState(), {});
+    const instance = new VisitorDeskDO(new FakeState(), {});
     await instance.ready;
     const created = await doJson(instance, '/staff_create', {
       actor_email: 'security@example.org',
@@ -745,12 +821,9 @@ async function pairedKioskVisit(mod, instance, visitor = {}) {
   }
 
   {
-    const instance = new mod.VisitorDeskDO(new FakeState(), {});
-    await instance.ready;
-    const code = await doJson(instance, '/create_pair_code', { actor_email: 'security@example.org', label: 'iPad' });
-    assert.equal(code.data.ok, true);
-    const pair = await doJson(instance, '/pair', { code: code.data.code, label: 'iPad', ip: '192.0.2.10' });
-    assert.equal(pair.data.ok, true);
+    const state = new FakeState();
+    const instance = new VisitorDeskDO(state, {});
+    const credential = await pairKiosk(instance);
     const visitor = {
       visitor_first_name: 'Retry',
       visitor_last_name: 'Guest',
@@ -758,19 +831,40 @@ async function pairedKioskVisit(mod, instance, visitor = {}) {
       visitor_type: 'school_guest',
       purpose: 'meeting'
     };
-    const one = await doJson(instance, '/submit', { kiosk_credential: pair.data.kiosk_credential, dedupe_key: 'same-submit', visitor });
-    const two = await doJson(instance, '/submit', { kiosk_credential: pair.data.kiosk_credential, dedupe_key: 'same-submit', visitor });
+    const submission = { kiosk_credential: credential, dedupe_key: 'same-submit', visitor };
+    const one = await doJson(instance, '/submit', submission);
     assert.equal(one.data.ok, true);
+
+    const savedMeta = await state.storage.get('meta');
+    let finishStartup;
+    const startup = new Promise((resolve) => { finishStartup = resolve; });
+    const restartedState = new FakeState(state.storage);
+    restartedState.blockConcurrencyWhile = async (fn) => {
+      await startup;
+      return fn();
+    };
+    const restarted = new VisitorDeskDO(restartedState, {});
+    const pendingState = doJson(restarted, '/state');
+    const beforeStartup = await Promise.race([pendingState, new Promise((resolve) => setImmediate(resolve))]);
+    finishStartup();
+    assert.equal(beforeStartup, undefined, 'fetch waits for persisted metadata to load');
+    const { data: restored } = await pendingState;
+    assert.deepEqual(restored.waiting, [one.data.visit]);
+
+    const two = await doJson(restarted, '/submit', submission);
     assert.equal(two.data.ok, true);
     assert.equal(two.data.duplicate, true);
     assert.equal(one.data.visit.visit_id, two.data.visit.visit_id);
-    const visits = await instance.state.storage.list({ prefix: 'visit:' });
-    assert.equal(visits.size, 1);
+    assert.equal((await state.storage.list({ prefix: 'visit:' })).size, 1);
+    const three = await doJson(restarted, '/submit', { ...submission, dedupe_key: 'new-submit' });
+    assert.equal(three.data.ok, true);
+    assert.equal(three.data.visit.visit_id.split('_')[2], String(savedMeta.seq + 1).padStart(6, '0'));
+    assert.equal((await state.storage.get('meta')).seq, savedMeta.seq + 1);
   }
 
   {
     const state = new FakeState();
-    const instance = new mod.VisitorDeskDO(state, {});
+    const instance = new VisitorDeskDO(state, {});
     await instance.ready;
     const created = await doJson(instance, '/staff_create', {
       actor_email: 'security@example.org',
@@ -794,7 +888,18 @@ async function pairedKioskVisit(mod, instance, visitor = {}) {
     });
     assert.equal(claim.data.ok, true);
     assert.equal(claim.data.job.job_id, created.data.print_job.job_id);
+    assert.equal(claim.data.job.status, 'claimed');
     assert.equal(claim.data.visit.badge_checkout_token.length > 10, true);
+    const competingClaim = await doJson(instance, '/print_agent_claim', { agent_id: 'other-desk-test' });
+    assert.equal(competingClaim.data.job, null);
+    const competingCompletion = await doJson(instance, '/print_agent_complete', {
+      job_id: claim.data.job.job_id,
+      agent_id: 'other-desk-test',
+      success: true
+    });
+    assert.equal(competingCompletion.resp.status, 409);
+    assert.equal(competingCompletion.data.error, 'print_job_claimed_by_other_agent');
+    assert.equal((await state.storage.get(`printjob:${claim.data.job.job_id}`)).status, 'claimed');
     const done = await doJson(instance, '/print_agent_complete', {
       job_id: claim.data.job.job_id,
       agent_id: 'front-desk-test',
@@ -803,6 +908,13 @@ async function pairedKioskVisit(mod, instance, visitor = {}) {
     });
     assert.equal(done.data.ok, true);
     assert.equal(done.data.job.status, 'sent');
+    const repeated = await doJson(instance, '/print_agent_complete', {
+      job_id: claim.data.job.job_id,
+      agent_id: 'front-desk-test',
+      success: true
+    });
+    assert.equal(repeated.data.already, true);
+    assert.deepEqual(repeated.data.job, done.data.job);
     const empty = await doJson(instance, '/print_agent_claim', { agent_id: 'front-desk-test' });
     assert.equal(empty.data.job, null);
 
@@ -817,7 +929,7 @@ async function pairedKioskVisit(mod, instance, visitor = {}) {
     // Scanner Lab pairing must be diagnostics-only, short-lived, invisible from
     // the normal paired-kiosk list, and unusable for visitor mutations.
     const state = new FakeState();
-    const instance = new mod.VisitorDeskDO(state, {});
+    const instance = new VisitorDeskDO(state, {});
     await instance.ready;
     const code = await doJson(instance, '/create_pair_code', { actor_email: 'security@example.org', label: 'Lab Diagnostics' });
     const pair = await doJson(instance, '/pair', {
@@ -859,7 +971,7 @@ async function pairedKioskVisit(mod, instance, visitor = {}) {
     // Regression: the kiosk diagnostics route must not be swallowed by the
     // badge-checkout route before it reaches the diagnostics Durable Object API.
     const state = new FakeState();
-    const instance = new mod.VisitorDeskDO(state, {});
+    const instance = new VisitorDeskDO(state, {});
     await instance.ready;
     const code = await doJson(instance, '/create_pair_code', { actor_email: 'security@example.org', label: 'Lab iPad' });
     const pair = await doJson(instance, '/pair', { code: code.data.code, label: 'Lab iPad', ip: '192.0.2.45', diagnostics_only: true });
@@ -888,7 +1000,7 @@ async function pairedKioskVisit(mod, instance, visitor = {}) {
 
   {
     const state = new FakeState();
-    const instance = new mod.VisitorDeskDO(state, {});
+    const instance = new VisitorDeskDO(state, {});
     await instance.ready;
     const code = await doJson(instance, '/create_pair_code', { actor_email: 'security@example.org', label: 'iPad' });
     const pair = await doJson(instance, '/pair', { code: code.data.code, label: 'iPad', ip: '192.0.2.44' });
