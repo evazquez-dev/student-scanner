@@ -6,6 +6,7 @@ const { pathToFileURL } = require('node:url');
 
 const workerPath = path.resolve(__dirname, '../../cf-redcake/red-cake-77d5/src/worker.js');
 const workerSource = fs.readFileSync(workerPath, 'utf8');
+const visitorRouteSource = fs.readFileSync(path.join(path.dirname(workerPath), 'routes/visitor-desk.js'), 'utf8');
 const visitorDeskSource = fs.readFileSync(path.join(path.dirname(workerPath), 'durable-objects/visitor-desk.js'), 'utf8');
 const wrangler = JSON.parse(fs.readFileSync(path.resolve(__dirname, '../../cf-redcake/red-cake-77d5/wrangler.jsonc'), 'utf8'));
 
@@ -16,7 +17,7 @@ async function loadWorker() {
     .replace(/^(import[ \t]+[^;\r\n]*?\bfrom[ \t]*)(['"])(\.{1,2}\/[^'"\r\n]+)\2/gm,
       (_match, prefix, _quote, specifier) =>
         prefix + JSON.stringify(pathToFileURL(path.resolve(path.dirname(workerPath), specifier)).href))
-    .replace('export {\n', 'export {\n  allowedCorsOrigin_,\n  badAdminMutationOrigin_,\n  handleVisitorAdminRoute_,\n  handleVisitorKioskRoute_,\n  newVisitorPhotoId_,\n  parseReturningPassScan_,\n  readVisitorPhotoUpload_,\n  returningPhotoCurrent_,\n  sanitizeVisitorPatch_,\n  sanitizeVisitorVerification_,\n  visitorGasProfilePayload_,\n  visitorGasVisitPayload_,\n  visitorNycMonth_,\n  visitorPhotoKey_,\n');
+    .replace('export {\n', 'export {\n  allowedCorsOrigin_,\n  badAdminMutationOrigin_,\n  parseReturningPassScan_,\n  returningPhotoCurrent_,\n  sanitizeVisitorPatch_,\n  sanitizeVisitorVerification_,\n  visitorGasProfilePayload_,\n  visitorGasVisitPayload_,\n  visitorNycMonth_,\n  visitorPhotoKey_,\n');
   return import(`data:text/javascript;base64,${Buffer.from(src).toString('base64')}`);
 }
 
@@ -62,12 +63,14 @@ class FakeR2 {
     this.failPut = failPut;
     this.map = new Map();
     this.deleted = [];
+    this.reads = [];
   }
   async put(key, body, opts) {
     if (this.failPut) throw new Error('r2 down');
     this.map.set(key, { body, opts });
   }
   async get(key) {
+    this.reads.push(key);
     const rec = this.map.get(key);
     return rec ? { body: new Blob([rec.body]), httpMetadata: { contentType: 'image/jpeg' } } : null;
   }
@@ -108,6 +111,63 @@ function ctx() {
   return { waitUntil(p) { if (p && typeof p.catch === 'function') p.catch(() => {}); } };
 }
 
+const workerOrigin = 'https://worker.example';
+const deskOrigin = 'https://eaglenest.example.org';
+
+function visitorRequests(entry, instance, { onDoRequest, r2 = new FakeR2() } = {}) {
+  const roster = new Map([['system:mode:v1', JSON.stringify({ mode: 'practice' })]]);
+  const audits = [];
+  const calls = [];
+  const env = {
+    ORIGIN_OK: deskOrigin,
+    ADMIN_TOKEN: 'admin-token',
+    VISITOR_PRINT_AGENT_TOKEN: 'print-agent-token',
+    VISITOR_PHOTOS: r2,
+    VISITOR_DESK_DO: {
+      idFromName(name) {
+        assert.equal(name, 'GLOBAL');
+        return name;
+      },
+      get() {
+        return doStub({
+          async fetch(request) {
+            const url = new URL(request.url);
+            const call = {
+              path: url.pathname + url.search,
+              method: request.method,
+              body: request.body ? await request.clone().json() : null
+            };
+            calls.push(call);
+            return onDoRequest?.(call) ?? instance.fetch(request);
+          }
+        }).get();
+      }
+    },
+    ROSTER: {
+      async get(key, options) {
+        const value = roster.get(key) ?? null;
+        return options?.type === 'json' ? JSON.parse(value) : value;
+      },
+      async put(key, value) {
+        audits.push({ key, ...JSON.parse(value) });
+      }
+    }
+  };
+  const pending = [];
+  const context = { waitUntil(promise) { pending.push(promise); } };
+  return {
+    env, roster, audits, calls, pending,
+    send(pathname, { headers = {}, body, method = body === undefined ? 'GET' : 'POST' } = {}) {
+      const requestHeaders = new Headers({ origin: deskOrigin, ...headers });
+      if (body !== undefined) requestHeaders.set('content-type', 'application/json');
+      return entry.fetch(new Request(workerOrigin + pathname, {
+        method, headers: requestHeaders, body: body === undefined ? undefined : JSON.stringify(body)
+      }), env, context);
+    },
+    fetch(request) { return entry.fetch(request, env, context); }
+  };
+}
+
 function fakeJpeg(bytes = 64) {
   const arr = new Uint8Array(bytes);
   arr[0] = 0xff;
@@ -142,7 +202,7 @@ async function pairedKioskVisit(instance, visitor = {}) {
 
 (async () => {
   const mod = await loadWorker();
-  const { VisitorDeskDO } = await import(pathToFileURL(path.join(path.dirname(workerPath), 'index.js')).href);
+  const { default: entry, VisitorDeskDO } = await import(pathToFileURL(path.join(path.dirname(workerPath), 'index.js')).href);
   const worker = await import(pathToFileURL(workerPath).href);
   assert.equal(VisitorDeskDO, worker.VisitorDeskDO);
   assert.equal(VisitorDeskDO.name, 'VisitorDeskDO');
@@ -157,11 +217,11 @@ async function pairedKioskVisit(instance, visitor = {}) {
   }
 
   {
-    assert.doesNotMatch(workerSource, /student_pickup/, 'Visitor Worker must not expose Visitor Student Pickup behavior');
+    assert.doesNotMatch(workerSource + visitorRouteSource, /student_pickup/, 'Visitor Worker must not expose Visitor Student Pickup behavior');
     assert.doesNotMatch(visitorDeskSource, /student_pickup/, 'Visitor Desk state must not include Student Pickup behavior');
-    assert.doesNotMatch(workerSource, /\/admin\/visitor\/link_student/, 'Visitor student-link route must be removed');
-    assert.doesNotMatch(workerSource, /\/admin\/visitor\/student_search/, 'Visitor student search route must be removed');
-    assert.doesNotMatch(workerSource, /\/admin\/visitor\/student_pickup_complete/, 'Visitor pickup route must be removed');
+    assert.doesNotMatch(workerSource + visitorRouteSource, /\/admin\/visitor\/link_student/, 'Visitor student-link route must be removed');
+    assert.doesNotMatch(workerSource + visitorRouteSource, /\/admin\/visitor\/student_search/, 'Visitor student search route must be removed');
+    assert.doesNotMatch(workerSource + visitorRouteSource, /\/admin\/visitor\/student_pickup_complete/, 'Visitor pickup route must be removed');
     assert.doesNotMatch(visitorDeskSource, /\/pickup_begin|\/pickup_complete|\/pickup_fail/, 'VisitorDeskDO pickup routes must be removed');
     assert.match(workerSource, /function\s+applyEarlyDismissalEntries_/, 'standalone Early Dismissal helper must remain');
   }
@@ -226,16 +286,6 @@ async function pairedKioskVisit(instance, visitor = {}) {
   }
 
   {
-    const photoId = mod.newVisitorPhotoId_();
-    const key = mod.visitorPhotoKey_(photoId);
-    assert.match(photoId, /^photo_[A-Za-z0-9_-]{40,}$/);
-    assert.match(key, /^visitor-photos\/photo_[A-Za-z0-9_-]+\.jpg$/);
-    assert.equal(key.includes('Maria'), false);
-    assert.equal(key.includes('Rodriguez'), false);
-    assert.equal(key.includes('visit_'), false);
-  }
-
-  {
     const payload = mod.visitorGasVisitPayload_({
       visit_id: 'vis_1',
       photo_id: 'photo_safe',
@@ -266,17 +316,6 @@ async function pairedKioskVisit(instance, visitor = {}) {
     assert.equal(JSON.stringify(profilePayload).includes('do-not-store'), false, 'GAS profile payload must strip transient QR text');
     assert.equal(mod.parseReturningPassScan_(`ENVISITOR:${'A'.repeat(64)}`).ok, true);
     assert.equal(mod.parseReturningPassScan_('ENVISIT:' + 'A'.repeat(43)).ok, false);
-  }
-
-  {
-    const okReq = new Request('https://x/upload', { method: 'POST', headers: { 'content-type': 'image/jpeg' }, body: fakeJpeg() });
-    assert.equal((await mod.readVisitorPhotoUpload_(okReq)).ok, true);
-    const htmlReq = new Request('https://x/upload', { method: 'POST', headers: { 'content-type': 'text/html' }, body: '<h1>x</h1>' });
-    assert.equal((await mod.readVisitorPhotoUpload_(htmlReq)).error, 'photo_type_not_allowed');
-    const svgReq = new Request('https://x/upload', { method: 'POST', headers: { 'content-type': 'image/jpeg' }, body: '<svg></svg>' });
-    assert.equal((await mod.readVisitorPhotoUpload_(svgReq)).error, 'photo_type_not_allowed');
-    const hugeReq = new Request('https://x/upload', { method: 'POST', headers: { 'content-type': 'image/jpeg' }, body: fakeJpeg(513 * 1024) });
-    assert.equal((await mod.readVisitorPhotoUpload_(hugeReq)).error, 'photo_too_large');
   }
 
   {
@@ -344,28 +383,74 @@ async function pairedKioskVisit(instance, visitor = {}) {
     });
     assert.equal(direct.data.visit.status, 'checked_in');
     assert.ok(direct.data.visit.badge_checkout_token);
-    const env = { VISITOR_DESK_DO: doStub(instance) };
-    const rejectedCheckout = await mod.handleVisitorKioskRoute_(new Request('https://worker.example/visitor/kiosk/badge_checkout', {
-      method: 'POST',
-      headers: { 'content-type': 'application/json', 'x-visitor-kiosk': 'not-a-paired-kiosk' },
-      body: JSON.stringify({ qr_text: `ENVISIT:${direct.data.visit.badge_checkout_token}` })
-    }), env, ctx(), '/visitor/kiosk/badge_checkout');
-    assert.equal(rejectedCheckout.status, 403);
-    const checkoutResp = await mod.handleVisitorKioskRoute_(new Request('https://worker.example/visitor/kiosk/badge_checkout', {
-      method: 'POST',
-      headers: { 'content-type': 'application/json', 'x-visitor-kiosk': pair.data.kiosk_credential },
-      body: JSON.stringify({ qr_text: `ENVISIT:${direct.data.visit.badge_checkout_token}` })
-    }), env, ctx(), '/visitor/kiosk/badge_checkout');
-    const checkout = await checkoutResp.json();
+    const { send, audits, calls, pending } = visitorRequests(entry, instance);
+    const submitPath = '/visitor/kiosk/submit';
+    const visitor = {
+      visitor_first_name: 'Retry',
+      visitor_last_name: 'Guest',
+      date_of_birth: '1980-01-01',
+      visitor_type: 'school_guest',
+      purpose: 'meeting'
+    };
+    const body = { visitor, dedupe_key: 'worker-submit' };
+    const headers = { 'x-visitor-kiosk': pair.data.kiosk_credential };
+    const methodDenied = await send(submitPath);
+    assert.equal(methodDenied.status, 405);
+    const missingCredential = await send(submitPath, { body });
+    assert.equal(missingCredential.status, 401);
+    assert.equal((await missingCredential.json()).error, 'kiosk_credential_required');
+    assert.deepEqual(calls, []);
+    const badHeaders = { 'x-visitor-kiosk': 'not-a-paired-kiosk' };
+    const forbidden = await send(submitPath, { headers: badHeaders, body });
+    assert.equal(forbidden.status, 403);
+    assert.equal((await forbidden.json()).error, 'kiosk_forbidden');
+    assert.equal(pending.length, 0);
+
+    const submission = await send(submitPath, { headers, body });
+    assert.equal(submission.status, 200);
+    assert.equal(submission.headers.get('access-control-allow-origin'), deskOrigin);
+    assert.equal(submission.headers.get('access-control-allow-credentials'), null);
+    const submitted = await submission.json();
+    const replay = await send(submitPath, { headers, body });
+    assert.equal(replay.status, 200);
+    const duplicate = await replay.json();
+    assert.equal(duplicate.duplicate, true);
+    assert.equal(duplicate.visit.visit_id, submitted.visit.visit_id);
+    assert.equal(pending.length, 1, 'duplicate submission does not schedule an audit');
+    await Promise.all(pending);
+    assert.equal(audits[0].action, 'visitor_submit');
+    assert.equal(audits[0].payload.visit_id, submitted.visit.visit_id);
+    assert.equal(audits[0].payload.duplicate, false);
+
+    const checkoutPath = '/visitor/kiosk/badge_checkout';
+    const rejectedCheckout = await send(checkoutPath, { headers: badHeaders, body: { qr_text: 'invalid' } });
+    assert.equal(rejectedCheckout.status, 403, 'kiosk authorization precedes badge validation');
+    assert.equal(calls.at(-1).path, '/kiosk_auth');
+    const checkoutBody = { qr_text: `ENVISIT:${direct.data.visit.badge_checkout_token}` };
+    const checkoutResp = await send(checkoutPath, { headers, body: checkoutBody });
     assert.equal(checkoutResp.status, 200);
+    const checkout = await checkoutResp.json();
     assert.equal(checkout.visit.status, 'checked_out');
-    const repeated = await mod.handleVisitorKioskRoute_(new Request('https://worker.example/visitor/kiosk/badge_checkout', {
-      method: 'POST',
-      headers: { 'content-type': 'application/json', 'x-visitor-kiosk': pair.data.kiosk_credential },
-      body: JSON.stringify({ qr_text: `ENVISIT:${direct.data.visit.badge_checkout_token}` })
-    }), env, ctx(), '/visitor/kiosk/badge_checkout');
-    const repeatedData = await repeated.json();
-    assert.equal(repeatedData.already, true);
+    const repeated = await send(checkoutPath, { headers, body: checkoutBody });
+    assert.equal(repeated.status, 200);
+    assert.equal((await repeated.json()).already, true);
+    assert.deepEqual(calls.slice(-2), [
+      { path: '/kiosk_auth', method: 'POST', body: { kiosk_credential: pair.data.kiosk_credential } },
+      { path: '/checkout', method: 'POST', body: {
+        checkout_token: direct.data.visit.badge_checkout_token, actor_email: 'visitor_kiosk'
+      } }
+    ]);
+    assert.equal(pending.length, 3, 'both successful badge checkout responses schedule an audit');
+    await Promise.all(pending);
+    assert.deepEqual(audits.slice(1).map(({ action, who, payload }) => [action, who, payload.visit_id]), [
+      ['visitor_badge_checkout', 'visitor_kiosk', direct.data.visit.visit_id],
+      ['visitor_badge_checkout', 'visitor_kiosk', direct.data.visit.visit_id]
+    ]);
+    for (const audit of audits) {
+      assert.match(audit.key, /^audit:/);
+      assert.equal(audit.practice, false);
+      assert.equal(JSON.stringify(audit).includes(direct.data.visit.badge_checkout_token), false);
+    }
   }
 
   {
@@ -397,7 +482,7 @@ async function pairedKioskVisit(instance, visitor = {}) {
     assert.equal(authorized.data.visit.visit_id, visit.visit_id);
     assert.equal(authorized.data.old_photo_id, '');
 
-    const photoId = mod.newVisitorPhotoId_();
+    const photoId = 'photo_' + 'a'.repeat(40);
     const attached = await doJson(instance, '/attach_photo', {
       ...photoRequest,
       photo_id: photoId
@@ -426,11 +511,11 @@ async function pairedKioskVisit(instance, visitor = {}) {
     assert.equal((await mod.returningPhotoCurrent_(env, { ...admitted.data.profile, latest_photo_month: '2026-01' })).reason, 'photo_month_stale');
     await doJson(instance, '/checkout', { visit_id: admitted.data.visit.visit_id, actor_email: 'security@example.org' });
 
-    const scanResp = await mod.handleVisitorKioskRoute_(new Request('https://worker.example/visitor/kiosk/returning_scan', {
+    const scanResp = await entry.fetch(new Request('https://worker.example/visitor/kiosk/returning_scan', {
       method: 'POST',
       headers: { 'content-type': 'application/json', 'x-visitor-kiosk': credential },
       body: JSON.stringify({ qr_text: admitted.data.returning_pass.qr_text })
-    }), env, ctx(), '/visitor/kiosk/returning_scan');
+    }), env, ctx());
     const scan = await scanResp.json();
     assert.equal(scanResp.status, 200);
     assert.equal(scan.mode, 'checkin');
@@ -455,14 +540,14 @@ async function pairedKioskVisit(instance, visitor = {}) {
     assert.equal(wrongKiosk.data.error, 'kiosk_forbidden');
     assert.equal((await state.storage.get(`return_claim:${scan.claim}`)).used_at, '');
 
-    const returningSubmit = await mod.handleVisitorKioskRoute_(new Request('https://worker.example/visitor/kiosk/submit', {
+    const returningSubmit = await entry.fetch(new Request('https://worker.example/visitor/kiosk/submit', {
       method: 'POST',
       headers: { 'content-type': 'application/json', 'x-visitor-kiosk': credential },
       body: JSON.stringify({
         dedupe_key: 'returning-claim-submit',
         visitor: returningVisitor
       })
-    }), env, ctx(), '/visitor/kiosk/submit');
+    }), env, ctx());
     const returningData = await returningSubmit.json();
     assert.equal(returningSubmit.status, 200);
     assert.equal(returningData.visit.visitor_profile_id, admitted.data.profile.profile_id);
@@ -487,21 +572,38 @@ async function pairedKioskVisit(instance, visitor = {}) {
     assert.equal(reusedClaimAgain.resp.status, 409, 'returning check-in claims should be single-use after successful submit');
     assert.equal(reusedClaimAgain.data.error, 'returning_claim_used');
 
+    const replacement = await entry.fetch(new Request(
+      `${workerOrigin}/admin/visitor/photo?visit_id=${returningData.visit.visit_id}`, {
+      method: 'POST',
+      headers: {
+        'content-type': 'image/jpeg',
+        'x-admin-token': 'admin-token'
+      },
+      body: fakeJpeg()
+    }), { ...env, ADMIN_TOKEN: 'admin-token' }, ctx());
+    assert.equal(replacement.status, 200);
+    const replacementData = await replacement.json();
+    assert.equal(replacementData.old_photo_id, photoId);
+    assert.equal(replacementData.old_photo_source, 'returning_profile_reuse');
+    assert.notEqual(replacementData.visit.photo_id, photoId);
+    assert.equal(r2.map.has(mod.visitorPhotoKey_(photoId)), true);
+    assert.deepEqual(r2.deleted, []);
+
     const secondAdmit = await doJson(instance, '/admit', { visit_id: returningData.visit.visit_id, actor_email: 'security@example.org' });
     assert.equal(secondAdmit.data.ok, true);
-    const activeScanResp = await mod.handleVisitorKioskRoute_(new Request('https://worker.example/visitor/kiosk/returning_scan', {
+    const activeScanResp = await entry.fetch(new Request('https://worker.example/visitor/kiosk/returning_scan', {
       method: 'POST',
       headers: { 'content-type': 'application/json', 'x-visitor-kiosk': credential },
       body: JSON.stringify({ qr_text: admitted.data.returning_pass.qr_text })
-    }), env, ctx(), '/visitor/kiosk/returning_scan');
+    }), env, ctx());
     const activeScan = await activeScanResp.json();
     assert.equal(activeScan.mode, 'active');
     assert.equal(activeScan.checkout_claim.startsWith('rclaim_'), true);
-    const checkoutResp = await mod.handleVisitorKioskRoute_(new Request('https://worker.example/visitor/kiosk/returning_checkout', {
+    const checkoutResp = await entry.fetch(new Request('https://worker.example/visitor/kiosk/returning_checkout', {
       method: 'POST',
       headers: { 'content-type': 'application/json', 'x-visitor-kiosk': credential },
       body: JSON.stringify({ checkout_claim: activeScan.checkout_claim })
-    }), env, ctx(), '/visitor/kiosk/returning_checkout');
+    }), env, ctx());
     const checkoutData = await checkoutResp.json();
     assert.equal(checkoutResp.status, 200);
     assert.equal(checkoutData.visit.status, 'checked_out');
@@ -509,19 +611,19 @@ async function pairedKioskVisit(instance, visitor = {}) {
     const replaced = await doJson(instance, '/returning_replace', { profile_id: admitted.data.profile.profile_id, actor_email: 'security@example.org' });
     assert.equal(replaced.data.ok, true);
     assert.notEqual(replaced.data.returning_pass.qr_text, admitted.data.returning_pass.qr_text);
-    const oldAfterReplace = await mod.handleVisitorKioskRoute_(new Request('https://worker.example/visitor/kiosk/returning_scan', {
+    const oldAfterReplace = await entry.fetch(new Request('https://worker.example/visitor/kiosk/returning_scan', {
       method: 'POST',
       headers: { 'content-type': 'application/json', 'x-visitor-kiosk': credential },
       body: JSON.stringify({ qr_text: admitted.data.returning_pass.qr_text })
-    }), env, ctx(), '/visitor/kiosk/returning_scan');
+    }), env, ctx());
     assert.notEqual(oldAfterReplace.status, 200, 'replaced reusable pass must invalidate old token');
     const revoked = await doJson(instance, '/returning_revoke', { profile_id: admitted.data.profile.profile_id, actor_email: 'security@example.org' });
     assert.equal(revoked.data.profile.status, 'revoked');
-    const revokedScan = await mod.handleVisitorKioskRoute_(new Request('https://worker.example/visitor/kiosk/returning_scan', {
+    const revokedScan = await entry.fetch(new Request('https://worker.example/visitor/kiosk/returning_scan', {
       method: 'POST',
       headers: { 'content-type': 'application/json', 'x-visitor-kiosk': credential },
       body: JSON.stringify({ qr_text: replaced.data.returning_pass.qr_text })
-    }), env, ctx(), '/visitor/kiosk/returning_scan');
+    }), env, ctx());
     assert.notEqual(revokedScan.status, 200, 'revoked reusable pass must fail future scans');
   }
 
@@ -637,14 +739,17 @@ async function pairedKioskVisit(instance, visitor = {}) {
       },
       body: fakeJpeg()
     });
-    const resp = await mod.handleVisitorKioskRoute_(uploadReq, env, ctx(), '/visitor/kiosk/photo');
+    const resp = await entry.fetch(uploadReq, env, ctx());
     const data = await resp.json();
     assert.equal(resp.status, 200);
     assert.equal(data.ok, true);
     assert.equal(data.visit.photo_source, 'kiosk_camera');
     const keys = [...r2.map.keys()];
     assert.equal(keys.length, 1);
+    assert.match(data.visit.photo_id, /^photo_[A-Za-z0-9_-]{40,}$/);
+    assert.equal(keys[0], mod.visitorPhotoKey_(data.visit.photo_id));
     assert.match(keys[0], /^visitor-photos\/photo_[A-Za-z0-9_-]+\.jpg$/);
+    assert.equal(keys[0].includes('visit_'), false);
     assert.equal(keys[0].includes('Maria'), false);
     assert.equal(keys[0].includes('Rodriguez'), false);
     assert.equal(keys[0].includes(visit.visit_id), false);
@@ -659,7 +764,7 @@ async function pairedKioskVisit(instance, visitor = {}) {
       },
       body: fakeJpeg()
     });
-    const replaced = await mod.handleVisitorKioskRoute_(replaceReq, env, ctx(), '/visitor/kiosk/photo');
+    const replaced = await entry.fetch(replaceReq, env, ctx());
     assert.equal(replaced.status, 200);
     assert.equal((await instance.state.storage.list({ prefix: 'visit:' })).size, 1);
     assert.equal(r2.deleted.length, 1);
@@ -676,11 +781,11 @@ async function pairedKioskVisit(instance, visitor = {}) {
       headers: { 'content-type': 'image/jpeg', 'x-visitor-kiosk': credential, 'x-visitor-visit': visit.visit_id },
       body: fakeJpeg()
     });
-    const denied = await mod.handleVisitorKioskRoute_(missingDedupe, env, ctx(), '/visitor/kiosk/photo');
+    const denied = await entry.fetch(missingDedupe, env, ctx());
     assert.equal(denied.status, 403);
     assert.equal(r2.map.size, 0);
 
-    const getDenied = await mod.handleVisitorKioskRoute_(new Request('https://worker.example/visitor/kiosk/photo'), env, ctx(), '/visitor/kiosk/photo');
+    const getDenied = await entry.fetch(new Request('https://worker.example/visitor/kiosk/photo'), env, ctx());
     assert.equal(getDenied.status, 405);
   }
 
@@ -700,8 +805,9 @@ async function pairedKioskVisit(instance, visitor = {}) {
       },
       body: '<h1>not a photo</h1>'
     });
-    const mimeResp = await mod.handleVisitorKioskRoute_(invalidMime, env, ctx(), '/visitor/kiosk/photo');
+    const mimeResp = await entry.fetch(invalidMime, env, ctx());
     assert.equal(mimeResp.status, 415);
+    assert.equal((await mimeResp.json()).error, 'photo_type_not_allowed');
     assert.equal(r2.map.size, 0);
 
     const svgAsJpeg = new Request('https://worker.example/visitor/kiosk/photo', {
@@ -714,8 +820,14 @@ async function pairedKioskVisit(instance, visitor = {}) {
       },
       body: '<svg></svg>'
     });
-    const svgResp = await mod.handleVisitorKioskRoute_(svgAsJpeg, env, ctx(), '/visitor/kiosk/photo');
+    const svgResp = await entry.fetch(svgAsJpeg, env, ctx());
     assert.equal(svgResp.status, 415);
+    assert.equal((await svgResp.json()).error, 'photo_type_not_allowed');
+    const oversized = await entry.fetch(new Request(svgAsJpeg.url, {
+      method: 'POST', headers: svgAsJpeg.headers, body: fakeJpeg(513 * 1024)
+    }), env, ctx());
+    assert.equal(oversized.status, 413);
+    assert.equal((await oversized.json()).error, 'photo_too_large');
     assert.equal(r2.map.size, 0);
   }
 
@@ -734,7 +846,7 @@ async function pairedKioskVisit(instance, visitor = {}) {
       },
       body: fakeJpeg()
     });
-    const failed = await mod.handleVisitorKioskRoute_(failReq, env, ctx(), '/visitor/kiosk/photo');
+    const failed = await entry.fetch(failReq, env, ctx());
     const data = await failed.json();
     assert.equal(failed.status, 503);
     assert.equal(data.error, 'photo_storage_failed');
@@ -745,36 +857,150 @@ async function pairedKioskVisit(instance, visitor = {}) {
   {
     const instance = new VisitorDeskDO(new FakeState(), {});
     await instance.ready;
-    const env = {
-      ADMIN_TOKEN: 'admin-token',
-      VISITOR_DESK_DO: doStub(instance),
-      VISITOR_PHOTOS: new FakeR2()
-    };
-    const noAuth = new Request('https://worker.example/admin/visitor/photo?visit_id=vis_1');
-    const denied = await mod.handleVisitorAdminRoute_(noAuth, env, ctx(), '/admin/visitor/photo');
-    assert.notEqual(denied.status, 200, 'photo reads require Visitor Desk auth');
+    const { send, roster, calls, audits, pending } = visitorRequests(entry, instance);
+    const securityEmail = 'security@example.org';
+    const headers = { 'x-admin-session': 'synthetic-staff-session' };
+    roster.set('admin:sessions:synthetic-staff-session', JSON.stringify({ email: securityEmail, role: 'editor' }));
+    assert.equal((await (await send('/system/mode')).json()).mode, 'practice');
+
+    const noSession = await send('/admin/visitor/state', { method: 'POST' });
+    assert.equal(noSession.status, 401);
+    assert.equal((await noSession.json()).error, 'no_session');
+    const noPermission = await send('/admin/visitor/state', { method: 'POST', headers });
+    assert.equal(noPermission.status, 403);
+    assert.equal((await noPermission.json()).error, 'visitor_desk_forbidden');
+    assert.deepEqual(calls, []);
+
+    roster.set('visitor_desk_allowlist_v1', JSON.stringify({ emails: [securityEmail] }));
+    const wrongMethod = await send('/admin/visitor/state', { method: 'POST', headers });
+    assert.equal(wrongMethod.status, 405);
+    assert.deepEqual(calls, []);
+    const stateResponse = await send('/admin/visitor/state', { headers });
+    assert.equal(stateResponse.status, 200);
+    assert.equal(stateResponse.headers.get('access-control-allow-origin'), deskOrigin);
+    assert.equal(stateResponse.headers.get('access-control-allow-credentials'), 'true');
+    assert.equal((await stateResponse.json()).print_agent.configured, true);
+
+    const paired = await send('/admin/visitor/kiosk_pair_code', { headers, body: { label: 'Practice test kiosk' } });
+    assert.equal(paired.status, 200);
+    assert.deepEqual(calls, [
+      { path: '/state', method: 'GET', body: null },
+      { path: '/create_pair_code', method: 'POST', body: { actor_email: securityEmail, label: 'Practice test kiosk' } }
+    ]);
+    assert.equal(pending.length, 1);
+    await Promise.all(pending);
+    assert.equal(audits.length, 1);
+    assert.match(audits[0].key, /^audit:/);
+    assert.equal(audits[0].practice, false);
+    assert.equal(audits[0].action, 'visitor_kiosk_pair_code');
+    assert.equal(audits[0].who, securityEmail);
   }
 
   {
-    const photoId = mod.newVisitorPhotoId_();
+    const instance = new VisitorDeskDO(new FakeState(), {});
+    await instance.ready;
+    const { credential, visit, dedupe } = await pairedKioskVisit(instance);
+    const r2 = new FakeR2();
+    const { fetch, calls, pending } = visitorRequests(entry, instance, {
+      r2,
+      onDoRequest({ path, body }) {
+        if (path === '/authorize_photo') assert.equal(r2.map.size, 0);
+        if (path === '/attach_photo') {
+          assert.equal(r2.map.size, 1, 'R2 write precedes attachment');
+          const stored = r2.map.get(mod.visitorPhotoKey_(body.photo_id));
+          assert.deepEqual(stored.opts.httpMetadata, { contentType: 'image/jpeg', cacheControl: 'private, no-store' });
+          assert.ok(Number.isFinite(Date.parse(body.photo_captured_at)));
+          return Response.json({ ok: false, error: 'photo_visit_forbidden' }, { status: 403 });
+        }
+      }
+    });
+    const upload = (key, body = fakeJpeg()) => new Request(`${workerOrigin}/visitor/kiosk/photo`, {
+      method: 'POST',
+      headers: {
+        'content-type': 'image/jpeg',
+        'x-visitor-kiosk': credential,
+        'x-visitor-visit': visit.visit_id,
+        'x-visitor-dedupe': key
+      },
+      body
+    });
+
+    const unauthorized = await fetch(upload('wrong-dedupe', '<svg/>'));
+    assert.equal(unauthorized.status, 403, 'authorization precedes decoding the photo');
+    assert.equal((await unauthorized.json()).error, 'photo_visit_forbidden');
+    assert.deepEqual(calls.map(({ path }) => path), ['/authorize_photo']);
+    assert.equal(r2.map.size, 0);
+    assert.deepEqual(r2.deleted, []);
+
+    const rejected = await fetch(upload(dedupe));
+    assert.equal(rejected.status, 403);
+    assert.deepEqual(await rejected.json(), { ok: false, error: 'photo_visit_forbidden' });
+    const authorization = {
+      visit_id: visit.visit_id, source: 'kiosk_camera', actor_email: '',
+      kiosk_credential: credential, dedupe_key: dedupe
+    };
+    assert.deepEqual(calls[1], { path: '/authorize_photo', method: 'POST', body: authorization });
+    const { photo_id, photo_captured_at } = calls[2].body;
+    assert.deepEqual(calls[2], {
+      path: '/attach_photo', method: 'POST', body: { ...authorization, photo_id, photo_captured_at }
+    });
+    assert.equal(r2.map.size, 0, 'failed attachment is cleaned up before returning');
+    assert.deepEqual(r2.deleted, [mod.visitorPhotoKey_(photo_id)]);
+    assert.equal(pending.length, 0, 'failed upload schedules no audit');
+    const current = await doJson(instance, `/visit?visit_id=${visit.visit_id}`);
+    assert.equal(current.data.visit.photo_id, '');
+  }
+
+  {
+    const photoId = 'photo_' + 'a'.repeat(40);
     const r2 = new FakeR2();
     const key = mod.visitorPhotoKey_(photoId);
     await r2.put(key, fakeJpeg(), { httpMetadata: { contentType: 'image/jpeg' } });
-    const env = { ADMIN_TOKEN: 'admin-token', VISITOR_PHOTOS: r2 };
-    const authedHistoryPhoto = new Request(`https://worker.example/admin/visitor/photo?photo_id=${encodeURIComponent(photoId)}`, {
+    const env = {
+      ADMIN_TOKEN: 'admin-token',
+      VISITOR_PRINT_AGENT_TOKEN: 'print-agent-token',
+      VISITOR_PHOTOS: r2,
+      ORIGIN_OK: deskOrigin
+    };
+    const adminPhotoPath = `${workerOrigin}/admin/visitor/photo?photo_id=${photoId}`;
+    const agentPhotoPath = `${workerOrigin}/visitor/print-agent/photo?photo_id=${photoId}`;
+    const deniedAdmin = await entry.fetch(new Request(adminPhotoPath, {
+      headers: { 'x-visitor-print-agent': 'print-agent-token' }
+    }), env, ctx());
+    assert.equal(deniedAdmin.status, 401);
+    const deniedAgent = await entry.fetch(new Request(agentPhotoPath, {
       headers: { 'x-admin-token': 'admin-token' }
+    }), env, ctx());
+    assert.equal(deniedAgent.status, 401);
+    assert.deepEqual(r2.reads, []);
+
+    const authedHistoryPhoto = new Request(`https://worker.example/admin/visitor/photo?photo_id=${encodeURIComponent(photoId)}`, {
+      headers: { 'x-admin-token': 'admin-token', origin: deskOrigin }
     });
-    const resp = await mod.handleVisitorAdminRoute_(authedHistoryPhoto, env, ctx(), '/admin/visitor/photo');
+    const resp = await entry.fetch(authedHistoryPhoto, env, ctx());
     assert.equal(resp.status, 200);
     assert.equal(resp.headers.get('content-type'), 'image/jpeg');
     assert.equal(resp.headers.get('cache-control'), 'private, no-store');
     assert.equal(resp.headers.get('x-content-type-options'), 'nosniff');
-    assert.equal((await resp.arrayBuffer()).byteLength > 0, true);
+    assert.equal(resp.headers.get('access-control-allow-origin'), deskOrigin);
+    assert.equal(resp.headers.get('access-control-allow-credentials'), 'true');
+    assert.deepEqual(new Uint8Array(await resp.arrayBuffer()), fakeJpeg());
 
-    const expired = new Request(`https://worker.example/admin/visitor/photo?photo_id=${encodeURIComponent(mod.newVisitorPhotoId_())}`, {
+    const agentPhoto = await entry.fetch(new Request(agentPhotoPath, {
+      headers: { 'x-visitor-print-agent': 'print-agent-token', origin: deskOrigin }
+    }), env, ctx());
+    assert.equal(agentPhoto.status, 200);
+    assert.equal(agentPhoto.headers.get('content-type'), 'image/jpeg');
+    assert.equal(agentPhoto.headers.get('cache-control'), 'private, no-store');
+    assert.equal(agentPhoto.headers.get('x-content-type-options'), 'nosniff');
+    assert.equal(agentPhoto.headers.get('access-control-allow-origin'), null);
+    assert.deepEqual(new Uint8Array(await agentPhoto.arrayBuffer()), fakeJpeg());
+    assert.deepEqual(r2.reads, [key, key]);
+
+    const expired = new Request(`https://worker.example/admin/visitor/photo?photo_id=${encodeURIComponent(('photo_' + 'b'.repeat(40)))}`, {
       headers: { 'x-admin-token': 'admin-token' }
     });
-    const expiredResp = await mod.handleVisitorAdminRoute_(expired, env, ctx(), '/admin/visitor/photo');
+    const expiredResp = await entry.fetch(expired, env, ctx());
     const expiredData = await expiredResp.json();
     assert.equal(expiredResp.status, 404);
     assert.equal(expiredData.error, 'photo_expired');
@@ -782,7 +1008,7 @@ async function pairedKioskVisit(instance, visitor = {}) {
     const invalid = new Request('https://worker.example/admin/visitor/photo?photo_id=../photo_bad', {
       headers: { 'x-admin-token': 'admin-token' }
     });
-    const invalidResp = await mod.handleVisitorAdminRoute_(invalid, env, ctx(), '/admin/visitor/photo');
+    const invalidResp = await entry.fetch(invalid, env, ctx());
     assert.equal(invalidResp.status, 400);
   }
 
@@ -880,41 +1106,94 @@ async function pairedKioskVisit(instance, visitor = {}) {
     });
     assert.equal(created.data.ok, true);
     assert.equal(created.data.print_job.status, 'queued');
-    const claim = await doJson(instance, '/print_agent_claim', {
+    const { send, env, calls, audits, pending } = visitorRequests(entry, instance);
+    const claimPath = '/visitor/print-agent/claim';
+    const completePath = '/visitor/print-agent/complete';
+    const headers = { 'x-visitor-print-agent': 'print-agent-token' };
+    delete env.VISITOR_PRINT_AGENT_TOKEN;
+    const unavailable = await send(claimPath);
+    assert.equal(unavailable.status, 503);
+    assert.equal((await unavailable.json()).error, 'visitor_print_agent_not_configured');
+    env.VISITOR_PRINT_AGENT_TOKEN = 'print-agent-token';
+    const missing = await send(claimPath);
+    assert.equal(missing.status, 401);
+    assert.equal((await missing.json()).error, 'visitor_print_agent_token_required');
+    const forbidden = await send(claimPath, { headers: { 'x-visitor-print-agent': 'wrong-token' } });
+    assert.equal(forbidden.status, 403);
+    assert.equal((await forbidden.json()).error, 'visitor_print_agent_forbidden');
+    assert.equal((await send(claimPath, { headers })).status, 405);
+    assert.equal((await send(completePath, { body: { success: true } })).status, 401);
+    assert.deepEqual(calls, []);
+    assert.equal(pending.length, 0);
+
+    const agent = {
       agent_id: 'front-desk-test',
       printer_name: 'Brother QL-820NWBc',
       host_name: 'VISITOR-DESK',
       version: 'test'
+    };
+    const claimResponse = await send(claimPath, {
+      headers, body: { ...agent, agent_id: '  front-desk-test  ', extra: 'ignored' }
     });
-    assert.equal(claim.data.ok, true);
-    assert.equal(claim.data.job.job_id, created.data.print_job.job_id);
-    assert.equal(claim.data.job.status, 'claimed');
-    assert.equal(claim.data.visit.badge_checkout_token.length > 10, true);
+    assert.equal(claimResponse.status, 200);
+    assert.equal(claimResponse.headers.get('content-type'), 'application/json; charset=utf-8');
+    assert.equal(claimResponse.headers.get('cache-control'), 'no-store, max-age=0');
+    assert.equal(claimResponse.headers.get('x-content-type-options'), 'nosniff');
+    assert.equal(claimResponse.headers.get('access-control-allow-origin'), null);
+    const claim = await claimResponse.json();
+    assert.equal(claim.ok, true);
+    assert.equal(claim.job.job_id, created.data.print_job.job_id);
+    assert.equal(claim.job.status, 'claimed');
+    const { visit } = created.data;
+    assert.deepEqual(claim.badge, {
+      visit_id: visit.visit_id,
+      name: 'Auto Print',
+      destination: visit.destination,
+      purpose: 'meeting',
+      badge_code: visit.badge_code,
+      check_in_at: visit.check_in_at,
+      photo_id: '',
+      qr_text: `ENVISIT:${visit.badge_checkout_token}`
+    });
+    assert.deepEqual(calls[0], { path: '/print_agent_claim', method: 'POST', body: agent });
+    assert.equal(pending.length, 0);
     const competingClaim = await doJson(instance, '/print_agent_claim', { agent_id: 'other-desk-test' });
     assert.equal(competingClaim.data.job, null);
     const competingCompletion = await doJson(instance, '/print_agent_complete', {
-      job_id: claim.data.job.job_id,
+      job_id: claim.job.job_id,
       agent_id: 'other-desk-test',
       success: true
     });
     assert.equal(competingCompletion.resp.status, 409);
     assert.equal(competingCompletion.data.error, 'print_job_claimed_by_other_agent');
-    assert.equal((await state.storage.get(`printjob:${claim.data.job.job_id}`)).status, 'claimed');
-    const done = await doJson(instance, '/print_agent_complete', {
-      job_id: claim.data.job.job_id,
-      agent_id: 'front-desk-test',
-      success: true,
-      printer_name: 'Brother QL-820NWBc'
+    assert.equal((await state.storage.get(`printjob:${claim.job.job_id}`)).status, 'claimed');
+    const complete = { ...agent, job_id: claim.job.job_id, success: true, error: '' };
+    const doneResponse = await send(completePath, {
+      headers, body: { ...complete, printer_name: `  ${agent.printer_name}  `, extra: 'ignored' }
     });
-    assert.equal(done.data.ok, true);
-    assert.equal(done.data.job.status, 'sent');
+    assert.equal(doneResponse.status, 200);
+    const done = await doneResponse.json();
+    assert.equal(done.ok, true);
+    assert.equal(done.job.status, 'sent');
+    assert.deepEqual(calls[1], { path: '/print_agent_complete', method: 'POST', body: complete });
+    assert.equal(pending.length, 1);
+    await Promise.all(pending);
+    assert.equal(audits.length, 1);
+    assert.match(audits[0].key, /^audit:/);
+    assert.equal(audits[0].practice, false);
+    assert.equal(audits[0].action, 'visitor_badge_auto_print');
+    assert.equal(audits[0].who, `visitor_print_agent:${agent.agent_id}`);
+    assert.deepEqual(audits[0].payload, {
+      visit_id: visit.visit_id, print_job_id: claim.job.job_id, reprint: false, printer_name: agent.printer_name
+    });
+
     const repeated = await doJson(instance, '/print_agent_complete', {
-      job_id: claim.data.job.job_id,
+      job_id: claim.job.job_id,
       agent_id: 'front-desk-test',
       success: true
     });
     assert.equal(repeated.data.already, true);
-    assert.deepEqual(repeated.data.job, done.data.job);
+    assert.deepEqual(repeated.data.job, done.job);
     const empty = await doJson(instance, '/print_agent_claim', { agent_id: 'front-desk-test' });
     assert.equal(empty.data.job, null);
 
@@ -976,7 +1255,7 @@ async function pairedKioskVisit(instance, visitor = {}) {
     const code = await doJson(instance, '/create_pair_code', { actor_email: 'security@example.org', label: 'Lab iPad' });
     const pair = await doJson(instance, '/pair', { code: code.data.code, label: 'Lab iPad', ip: '192.0.2.45', diagnostics_only: true });
     const env = { VISITOR_DESK_DO: doStub(instance) };
-    const resp = await mod.handleVisitorKioskRoute_(new Request('https://worker.example/visitor/kiosk/idnyc_diagnostics', {
+    const resp = await entry.fetch(new Request('https://worker.example/visitor/kiosk/idnyc_diagnostics', {
       method: 'POST',
       headers: { 'content-type': 'application/json', 'x-visitor-kiosk': pair.data.kiosk_credential },
       body: JSON.stringify({ diagnostic: {
@@ -989,7 +1268,7 @@ async function pairedKioskVisit(instance, visitor = {}) {
         birth_candidate_corrected: true,
         birth_rejection: 'invalid_calendar'
       } })
-    }), env, ctx(), '/visitor/kiosk/idnyc_diagnostics');
+    }), env, ctx());
     const data = await resp.json();
     assert.equal(resp.status, 200);
     assert.equal(data.ok, true);
@@ -1059,7 +1338,7 @@ async function pairedKioskVisit(instance, visitor = {}) {
   }
 
   {
-    assert.match(workerSource, /VISITOR_PRINT_AGENT_TOKEN/, 'Worker should require a dedicated print-agent secret');
+    assert.match(visitorRouteSource, /VISITOR_PRINT_AGENT_TOKEN/, 'Worker should require a dedicated print-agent secret');
     assert.match(workerSource, /\/visitor\/print-agent\/claim/, 'Worker should expose the print-agent claim route');
     assert.match(workerSource, /\/visitor\/print-agent\/complete/, 'Worker should expose the print-agent completion route');
     assert.match(workerSource, /\/visitor\/print-agent\/photo/, 'Worker should expose the token-scoped print-agent photo route');
