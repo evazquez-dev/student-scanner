@@ -8,6 +8,7 @@ const read = (rel) => fs.readFileSync(path.join(ROOT, rel), 'utf8');
 const exists = (rel) => fs.existsSync(path.join(ROOT, rel));
 
 const worker = read('cf-redcake/red-cake-77d5/src/worker.js');
+const delivery = read('cf-redcake/red-cake-77d5/src/services/powerschool-attendance-delivery.js');
 const scanLog = read('cf-redcake/red-cake-77d5/src/services/scan-log.js');
 const logBuffer = read('cf-redcake/red-cake-77d5/src/durable-objects/log-buffer.js');
 const fidelityBuffer = read('cf-redcake/red-cake-77d5/src/durable-objects/fidelity-event-buffer.js');
@@ -36,7 +37,7 @@ test('Practice queue records are immutable and queue flushers refuse external pe
 });
 
 test('Attendance push, RFID debug, and incident evidence have Worker-side practice guards', () => {
-  assert.match(worker, /async function pushFinalToGAS[\s\S]{0,900}if \(isPracticeMode_\(env\)\)/);
+  assert.match(delivery, /async function pushFinalToGAS[\s\S]{0,900}if \(isPracticeMode_\(env\)\)/);
   assert.match(worker, /action === "rfid_debug"[\s\S]{0,220}isPracticeMode_\(env\)/);
   assert.match(incidentRoute, /const practice = modeInfo\?\.practice === true/);
   assert.match(incidentRoute, /if \(practice\)[\s\S]{0,300}practice_discarded:\s*true/);

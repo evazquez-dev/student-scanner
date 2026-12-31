@@ -10,6 +10,7 @@ const service = read('cf-redcake/red-cake-77d5/src/services/esas.js');
 const durable = read('cf-redcake/red-cake-77d5/src/durable-objects/esas.js');
 const index = read('cf-redcake/red-cake-77d5/src/index.js');
 const worker = read('cf-redcake/red-cake-77d5/src/worker.js');
+const delivery = read('cf-redcake/red-cake-77d5/src/services/powerschool-attendance-delivery.js');
 
 const stage2Paths = [
   '/admin/esas/my_roster',
@@ -85,5 +86,5 @@ ${durable}`;
   // it does not change the Stage 2 snapshot/accounting state machine.
   assert.match(route, /sendPushToEmails/);
   assert.match(worker, /path === "\/admin\/teacher_att\/submit"/);
-  assert.match(worker, /async function pushFinalToGAS/);
+  assert.match(delivery, /async function pushFinalToGAS/);
 });

@@ -9,6 +9,7 @@ const read = (rel) => fs.readFileSync(path.join(ROOT, rel), 'utf8');
 const worker = read('cf-redcake/red-cake-77d5/src/worker.js');
 const meetingPreview = read('cf-redcake/red-cake-77d5/src/services/attendance-meeting-preview.js');
 const cron = read('cf-redcake/red-cake-77d5/src/services/attendance-snapshot-cron.js');
+const delivery = read('cf-redcake/red-cake-77d5/src/services/powerschool-attendance-delivery.js');
 const index = read('cf-redcake/red-cake-77d5/src/index.js');
 const wrangler = read('cf-redcake/red-cake-77d5/wrangler.jsonc');
 
@@ -36,9 +37,11 @@ test('abandoned Worker-side PowerSchool meeting sender scaffolding stays removed
 });
 
 test('working Meeting Attendance GAS bridge and attendance computation stay intact', () => {
-  assert.match(worker, /async function pushFinalToGAS\b/);
-  assert.match(worker, /\benv\.WORKER_PUSH_URL\b/);
-  assert.match(worker, /\benv\.WORKER_PUSH_SECRET\b/);
+  assert.match(delivery, /async function pushFinalToGAS\b/);
+  assert.match(delivery, /\benv\.WORKER_PUSH_URL\b/);
+  assert.match(delivery, /\benv\.WORKER_PUSH_SECRET\b/);
+  assert.match(worker, /const pushFinalToGAS = createPowerSchoolAttendanceDelivery\(/);
+  assert.doesNotMatch(worker, /function (?:buildGasRowsFromPreview|chunkRowsForGasPush_|pushFinalToGAS)\b/);
   assert.match(wrangler, /"WORKER_PUSH_URL"\s*:/);
   assert.match(worker, /path === "\/admin\/meeting\/preview"/);
   assert.match(worker, /path === "\/admin\/attendance\/final_export"/);

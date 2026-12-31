@@ -7,6 +7,7 @@ const ROOT = path.resolve(__dirname, '..', '..');
 const read = (rel) => fs.readFileSync(path.join(ROOT, rel), 'utf8');
 const fidelityEvents = read('cf-redcake/red-cake-77d5/src/services/fidelity-events.js');
 const worker = read('cf-redcake/red-cake-77d5/src/worker.js');
+const delivery = read('cf-redcake/red-cake-77d5/src/services/powerschool-attendance-delivery.js');
 const meetingPreview = read('cf-redcake/red-cake-77d5/src/services/attendance-meeting-preview.js');
 const adminSessionService = read('cf-redcake/red-cake-77d5/src/services/admin-session.js');
 const accessService = read('cf-redcake/red-cake-77d5/src/services/access-management.js');
@@ -74,7 +75,7 @@ test('SAFETY: canonical modular owners remain present for removed helper familie
 test('SAFETY: Teacher Attendance and still-bridged shared helpers remain untouched', () => {
   assert.match(worker, /path === "\/admin\/teacher_att\/submit"/);
   assert.match(worker, /path === "\/admin\/class_session\/toggle"/);
-  assert.match(worker, /async function pushFinalToGAS/);
+  assert.match(delivery, /async function pushFinalToGAS/);
   assert.match(meetingPreview, /function computeMeetingPreview/);
   assert.match(worker, /function effectiveBellScheduleForDateISO/);
   assert.match(fidelityEvents, /function captureFidelityEvents_/);

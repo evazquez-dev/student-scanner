@@ -369,12 +369,12 @@ test('SAFETY: force-live helper stays restricted to approved Visitor/control-pla
 });
 
 test('SAFETY: external operational side effects remain suppressed in Practice Mode', () => {
-  const worker = read(WORKER_REL);
+  const delivery = read('cf-redcake/red-cake-77d5/src/services/powerschool-attendance-delivery.js');
   const incident = read(INCIDENT_ROUTE_REL);
   const logBuffer = read('cf-redcake/red-cake-77d5/src/durable-objects/log-buffer.js');
   const fidelityBuffer = read('cf-redcake/red-cake-77d5/src/durable-objects/fidelity-event-buffer.js');
 
-  assert.match(worker, /async function pushFinalToGAS[\s\S]{0,900}if \(isPracticeMode_\(env\)\)/);
+  assert.match(delivery, /async function pushFinalToGAS[\s\S]{0,900}if \(isPracticeMode_\(env\)\)/);
   assert.match(logBuffer, /rows\.some\(\(row\)\s*=>\s*row\?\.practice\s*===\s*true\)/);
   assert.match(fidelityBuffer, /events\.some\(\(ev\)\s*=>\s*ev\?\.practice\s*===\s*true\)/);
   const phonePassRoute = read(PHONE_PASS_ROUTE_REL);
