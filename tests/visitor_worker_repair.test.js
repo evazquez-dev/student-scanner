@@ -10,6 +10,7 @@ const indexPath = path.join(path.dirname(workerPath), 'index.js');
 const workerSource = fs.readFileSync(workerPath, 'utf8');
 const indexSource = fs.readFileSync(indexPath, 'utf8');
 const visitorRouteSource = fs.readFileSync(path.join(path.dirname(workerPath), 'routes/visitor-desk.js'), 'utf8');
+const legacyDismissalSource = fs.readFileSync(path.join(path.dirname(workerPath), 'routes/legacy-early-dismissal.js'), 'utf8');
 const visitorDeskSource = fs.readFileSync(path.join(path.dirname(workerPath), 'durable-objects/visitor-desk.js'), 'utf8');
 const wrangler = JSON.parse(fs.readFileSync(path.resolve(__dirname, '../../cf-redcake/red-cake-77d5/wrangler.jsonc'), 'utf8'));
 
@@ -296,14 +297,14 @@ async function pairedKioskVisit(instance, visitor = {}) {
   }
 
   {
-    const visitorHttpSource = workerSource + indexSource + visitorRouteSource;
+    const visitorHttpSource = workerSource + indexSource + visitorRouteSource + legacyDismissalSource;
     assert.doesNotMatch(visitorHttpSource, /student_pickup/, 'Visitor Worker must not expose Visitor Student Pickup behavior');
     assert.doesNotMatch(visitorDeskSource, /student_pickup/, 'Visitor Desk state must not include Student Pickup behavior');
     assert.doesNotMatch(visitorHttpSource, /\/admin\/visitor\/link_student/, 'Visitor student-link route must be removed');
     assert.doesNotMatch(visitorHttpSource, /\/admin\/visitor\/student_search/, 'Visitor student search route must be removed');
     assert.doesNotMatch(visitorHttpSource, /\/admin\/visitor\/student_pickup_complete/, 'Visitor pickup route must be removed');
     assert.doesNotMatch(visitorDeskSource, /\/pickup_begin|\/pickup_complete|\/pickup_fail/, 'VisitorDeskDO pickup routes must be removed');
-    assert.match(workerSource, /function\s+applyEarlyDismissalEntries_/, 'standalone Early Dismissal helper must remain');
+    assert.match(legacyDismissalSource, /function\s+applyEarlyDismissalEntries_/, 'standalone Early Dismissal helper must remain');
   }
 
   {
