@@ -55,10 +55,10 @@ test('SAFETY: shared state, incident config, and scheduled Worker behavior survi
     'async scheduled(event, env, ctx)',
     'if (path === "/admin/incident/config")',
     'if (path === "/admin/incident/create")',
-    'return dispatchStaffPullRequest(path, req, env, ctx, staffPullRouteDeps);',
     'if (path === "/admin/push/config")',
   ]) {
     assert.ok(worker.includes(symbol), `Protected Worker capability missing ${symbol}`);
   }
+  assert.match(index, /return dispatchStaffPullRequest\(path, req, prepared\.env, ctx, staffPullRouteDeps\);/);
   assert.match(staffPullRoute, /\["\/admin\/staff_pull\/pull", \{ method: "POST", handle: handleStaffPull \}\]/);
 });

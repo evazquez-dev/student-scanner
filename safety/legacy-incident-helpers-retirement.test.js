@@ -52,9 +52,9 @@ test('SAFETY: shared Worker runtime and legacy read-only incident config remain 
     'const StudentLocationDO = createStudentLocationDO(',
     'async scheduled(event, env, ctx)',
     'if (path === "/admin/incident/config")', 'if (path === "/admin/behavior/menu")',
-    'return dispatchStaffPullRequest(path, req, env, ctx, staffPullRouteDeps);'
   ]) {
     assert.ok(worker.includes(symbol), `protected Worker contract missing: ${symbol}`);
   }
+  assert.match(index, /return dispatchStaffPullRequest\(path, req, prepared\.env, ctx, staffPullRouteDeps\);/);
   assert.match(staffPullRoute, /\["\/admin\/staff_pull\/pull", \{ method: "POST", handle: handleStaffPull \}\]/);
 });

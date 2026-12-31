@@ -7,6 +7,7 @@ const ROOT = path.resolve(__dirname, '..', '..');
 const read = (rel) => fs.readFileSync(path.join(ROOT, rel), 'utf8');
 
 const worker = read('cf-redcake/red-cake-77d5/src/worker.js');
+const index = read('cf-redcake/red-cake-77d5/src/index.js');
 const attendanceCodePolicy = read('cf-redcake/red-cake-77d5/src/services/attendance-code-policy.js');
 const attendanceDOClient = read('cf-redcake/red-cake-77d5/src/services/attendance-do-client.js');
 const physicalSchedule = read('cf-redcake/red-cake-77d5/src/services/physical-schedule.js');
@@ -42,8 +43,10 @@ test('Staff Pull mutations are atomic obligations rather than generic location o
   assert.doesNotMatch(staffPullDO, /next\.zone\s*=/);
   assert.doesNotMatch(staffPullDO, /next\.loc\s*=/);
 
-  const dispatch = between(worker, 'if (isStaffPullPath(path))', 'if (path === "/admin/period_map")');
-  assert.match(dispatch, /return dispatchStaffPullRequest\(path, req, env, ctx, staffPullRouteDeps\)/);
+  const dispatch = between(index, 'const denied = await enforceAccessPolicyForRoute(req, env, ctx);', 'return baseWorker.fetch(req, env, ctx);');
+  assert.match(dispatch, /if \(denied\) return denied;[\s\S]*?if \(isStaffPullPath\(path\) && req\.method !== 'OPTIONS'\) \{[^}]*return dispatchStaffPullRequest\(path, req, prepared\.env, ctx, staffPullRouteDeps\)/);
+  const viewAsGate = index.indexOf('const previewDenied = await enforceViewAsRequest(req, env, ctx);');
+  assert.ok(viewAsGate >= 0 && viewAsGate < index.indexOf(dispatch));
   assert.match(staffPullRoute, /\["\/admin\/staff_pull\/pull", \{ method: "POST", handle: handleStaffPull \}\]/);
   assert.match(staffPullRoute, /\["\/admin\/staff_pull\/release", \{ method: "POST", handle: handleStaffPullRelease \}\]/);
   assert.match(staffPullRoute, /return route\.handle\(req, env, ctx, who, deps\)/);
