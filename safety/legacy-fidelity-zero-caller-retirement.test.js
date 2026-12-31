@@ -10,6 +10,7 @@ const classSessionDO = readFileSync(new URL('../../cf-redcake/red-cake-77d5/src/
 const visitorDeskDO = readFileSync(new URL('../../cf-redcake/red-cake-77d5/src/durable-objects/visitor-desk.js', import.meta.url), 'utf8');
 const index = readFileSync(new URL('../../cf-redcake/red-cake-77d5/src/index.js', import.meta.url), 'utf8');
 const route = readFileSync(new URL('../../cf-redcake/red-cake-77d5/src/routes/fidelity-dashboard.js', import.meta.url), 'utf8');
+const staffPullRoute = readFileSync(new URL('../../cf-redcake/red-cake-77d5/src/routes/staff-pull.js', import.meta.url), 'utf8');
 const service = readFileSync(new URL('../../cf-redcake/red-cake-77d5/src/services/fidelity-d1.js', import.meta.url), 'utf8');
 
 const dead = [
@@ -54,9 +55,10 @@ test('SAFETY: shared state, incident config, and scheduled Worker behavior survi
     'async scheduled(event, env, ctx)',
     'if (path === "/admin/incident/config")',
     'if (path === "/admin/incident/create")',
-    'if (path === "/admin/staff_pull/pull")',
+    'return dispatchStaffPullRequest(path, req, env, ctx, staffPullRouteDeps);',
     'if (path === "/admin/push/config")',
   ]) {
     assert.ok(worker.includes(symbol), `Protected Worker capability missing ${symbol}`);
   }
+  assert.match(staffPullRoute, /\["\/admin\/staff_pull\/pull", \{ method: "POST", handle: handleStaffPull \}\]/);
 });

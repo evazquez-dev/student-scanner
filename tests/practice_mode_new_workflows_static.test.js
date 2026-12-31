@@ -7,6 +7,7 @@ const worker = fs.readFileSync(path.join(root, 'cf-redcake/red-cake-77d5/src/wor
 const scanLog = fs.readFileSync(path.join(root, 'cf-redcake/red-cake-77d5/src/services/scan-log.js'), 'utf8');
 const classSessionDO = fs.readFileSync(path.join(root, 'cf-redcake/red-cake-77d5/src/durable-objects/class-session.js'), 'utf8');
 const staffPullDO = fs.readFileSync(path.join(root, 'cf-redcake/red-cake-77d5/src/durable-objects/student-location-staff-pull.js'), 'utf8');
+const staffPullRoute = fs.readFileSync(path.join(root, 'cf-redcake/red-cake-77d5/src/routes/staff-pull.js'), 'utf8');
 const afterSchoolRoomAttendance = fs.readFileSync(path.join(root, 'cf-redcake/red-cake-77d5/src/routes/after-school-room-attendance.js'), 'utf8');
 const index = fs.readFileSync(path.join(root, 'cf-redcake/red-cake-77d5/src/index.js'), 'utf8');
 const teacherTraces = fs.readFileSync(path.join(root, 'cf-redcake/red-cake-77d5/src/services/teacher-attendance-traces.js'), 'utf8');
@@ -57,8 +58,9 @@ assert.match(afterSchoolRoomAttendance, /await updateCurrentLocationKV\(env, par
 assert.match(afterSchoolRoomAttendance, /source: "teacher_attendance"/);
 
 // Staff Pull uses the same mode-scoped StudentLocation/ClassSession/log stack.
+assert.match(worker, /env = modeAwareEnv_\(env, systemModeInfo\);[\s\S]*return dispatchStaffPullRequest\(path, req, env, ctx, staffPullRouteDeps\);/);
 for (const route of ['pull', 'release']) {
-  assert.match(worker, new RegExp(`path === "\\/admin\\/staff_pull\\/${route}"`));
+  assert.ok(staffPullRoute.includes(`["/admin/staff_pull/${route}", { method: "POST",`));
 }
 assert.match(staffPullDO, /source: "staff_pull"/);
 assert.match(staffPullDO, /row\.release_source = "staff_release"/);

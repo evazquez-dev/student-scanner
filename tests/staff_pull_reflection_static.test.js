@@ -42,10 +42,11 @@ test('Staff Pull mutations are atomic obligations rather than generic location o
   assert.doesNotMatch(staffPullDO, /next\.zone\s*=/);
   assert.doesNotMatch(staffPullDO, /next\.loc\s*=/);
 
-  const pullDispatch = between(worker, 'if (path === "/admin/staff_pull/pull")', 'if (path === "/admin/staff_pull/release")');
-  const releaseDispatch = between(worker, 'if (path === "/admin/staff_pull/release")', 'if (path === "/admin/period_map")');
-  assert.match(pullDispatch, /return await handleStaffPull\(/);
-  assert.match(releaseDispatch, /return await handleStaffPullRelease\(/);
+  const dispatch = between(worker, 'if (isStaffPullPath(path))', 'if (path === "/admin/period_map")');
+  assert.match(dispatch, /return dispatchStaffPullRequest\(path, req, env, ctx, staffPullRouteDeps\)/);
+  assert.match(staffPullRoute, /\["\/admin\/staff_pull\/pull", \{ method: "POST", handle: handleStaffPull \}\]/);
+  assert.match(staffPullRoute, /\["\/admin\/staff_pull\/release", \{ method: "POST", handle: handleStaffPullRelease \}\]/);
+  assert.match(staffPullRoute, /return route\.handle\(req, env, ctx, who, deps\)/);
 
   const releaseStart = 'export async function handleStaffPullRelease(';
   const pull = between(staffPullRoute, 'export async function handleStaffPull(', releaseStart);
