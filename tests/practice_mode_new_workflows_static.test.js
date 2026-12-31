@@ -4,6 +4,7 @@ const path = require('node:path');
 
 const root = path.resolve(__dirname, '..', '..');
 const worker = fs.readFileSync(path.join(root, 'cf-redcake/red-cake-77d5/src/worker.js'), 'utf8');
+const practiceMode = fs.readFileSync(path.join(root, 'cf-redcake/red-cake-77d5/src/services/practice-mode.js'), 'utf8');
 const scanLog = fs.readFileSync(path.join(root, 'cf-redcake/red-cake-77d5/src/services/scan-log.js'), 'utf8');
 const classSessionDO = fs.readFileSync(path.join(root, 'cf-redcake/red-cake-77d5/src/durable-objects/class-session.js'), 'utf8');
 const staffPullDO = fs.readFileSync(path.join(root, 'cf-redcake/red-cake-77d5/src/durable-objects/student-location-staff-pull.js'), 'utf8');
@@ -22,8 +23,8 @@ const reflectionHoldDO = fs.readFileSync(path.join(root, 'cf-redcake/red-cake-77
 
 // Shared operational state must be date/mode scoped. New movement workflows
 // depend on these helpers, so this is the central isolation boundary.
-assert.match(worker, /function operationalDoName_\(env, liveName, date = ""\)/);
-assert.match(worker, /function operationalKvKey_\(env, liveKey, date = ""\)/);
+assert.match(practiceMode, /function operationalDoName_\(env, liveName, date = ""\)/);
+assert.match(practiceMode, /function operationalKvKey_\(env, liveKey, date = ""\)/);
 assert.match(worker, /async function sendLocationToDO\(env, state\)/);
 assert.match(worker, /env\.STUDENT_LOC\.idFromName\(operationalDoName_\(env, "GLOBAL"\)\)/);
 assert.match(worker, /async function _getLiveLocationsFromDO\(env\)/);

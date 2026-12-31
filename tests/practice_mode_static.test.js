@@ -8,6 +8,7 @@ const read = (rel) => fs.readFileSync(path.join(ROOT, rel), 'utf8');
 const exists = (rel) => fs.existsSync(path.join(ROOT, rel));
 
 const worker = read('cf-redcake/red-cake-77d5/src/worker.js');
+const practiceMode = read('cf-redcake/red-cake-77d5/src/services/practice-mode.js');
 const index = read('cf-redcake/red-cake-77d5/src/index.js');
 const delivery = read('cf-redcake/red-cake-77d5/src/services/powerschool-attendance-delivery.js');
 const scanLog = read('cf-redcake/red-cake-77d5/src/services/scan-log.js');
@@ -21,12 +22,12 @@ const incidentService = read('cf-redcake/red-cake-77d5/src/services/incidents.js
 const studentScansService = read('cf-redcake/red-cake-77d5/src/services/student-scans.js');
 
 test('Worker exposes a persistent global system mode with practice scoping and purge', () => {
-  assert.match(worker, /SYSTEM_MODE_KEY\s*=\s*"system:mode:v1"/);
-  assert.match(worker, /PRACTICE_KV_PREFIX\s*=\s*"practice:v1:"/);
+  assert.match(practiceMode, /SYSTEM_MODE_KEY\s*=\s*"system:mode:v1"/);
+  assert.match(practiceMode, /PRACTICE_KV_PREFIX\s*=\s*"practice:v1:"/);
   assert.match(worker, /path\s*===\s*"\/system\/mode"/);
   assert.match(worker, /path\s*===\s*"\/admin\/system_mode"/);
   assert.match(worker, /purgePracticeStateForDate_/);
-  assert.match(worker, /mode_store_not_bound/);
+  assert.match(practiceMode, /mode_store_not_bound/);
 });
 
 test('Practice queue records are immutable and queue flushers refuse external persistence', () => {

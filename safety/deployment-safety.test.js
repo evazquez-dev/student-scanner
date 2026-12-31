@@ -323,9 +323,12 @@ test('SAFETY: Practice mode fails closed and Attendance Diagnostics cannot read 
 test('SAFETY: force-live helper stays restricted to approved Visitor/control-plane/live-only delivery contexts', () => {
   const worker = read(WORKER_REL);
   const index = read(INDEX_REL);
+  const practiceMode = read('cf-redcake/red-cake-77d5/src/services/practice-mode.js');
   const calls = /\bliveModeEnv_\s*\(/g;
   const workerOccurrences = [...worker.matchAll(calls)];
-  assert.ok(workerOccurrences.length >= 3, 'expected the live-mode helper definition and approved call sites');
+  assert.equal([...practiceMode.matchAll(calls)].length, 1);
+  assert.match(practiceMode, /function\s+liveModeEnv_\(env\)/);
+  assert.equal(workerOccurrences.length, 2, 'expected the approved Worker force-live call sites');
 
   const approvedPushRoutes = [
     '/admin/push/config',
@@ -345,8 +348,7 @@ test('SAFETY: force-live helper stays restricted to approved Visitor/control-pla
     const line = worker.slice(lineStart, lineEnd).trim();
 
     const approved =
-      /function\s+liveModeEnv_/.test(line)
-      || (line.includes('writeAudit(liveModeEnv_(env)') && around.includes('update_external_nav_links'))
+      (line.includes('writeAudit(liveModeEnv_(env)') && around.includes('update_external_nav_links'))
       || (line.includes('const liveEnv = liveModeEnv_(env)') && approvedPushRoutes.some((route) => nearestPathBlock.includes(`path === "${route}"`)))
       || (line.includes('sendPushCategoryToEmail_(liveModeEnv_(env)') && around.includes('practice_mode'));
 
@@ -356,8 +358,8 @@ test('SAFETY: force-live helper stays restricted to approved Visitor/control-pla
   assert.equal([...index.matchAll(calls)].length, 2);
   assert.match(index, /const isVisitorKiosk = VISITOR_KIOSK_PATHS\.has\(path\);\s*if \(\(isVisitorKiosk \|\| VISITOR_PRINT_AGENT_PATHS\.has\(path\)\) && req\.method !== 'OPTIONS'\) \{[^}]*return handleVisitorDevice\(req, liveModeEnv_\(prepared\.env\), ctx, path\);\s*\}/);
   assert.match(index, /if \(path\.startsWith\('\/admin\/visitor\/'\) && req\.method !== 'OPTIONS'\) \{[^}]*return handleVisitorAdminRoute_\(req, liveModeEnv_\(prepared\.env\), ctx, path\);\s*\}/);
-  assert.match(worker, /function operationalDoName_\(env, liveName, date = ""\)/);
-  assert.match(worker, /function operationalKvKey_\(env, liveKey, date = ""\)/);
+  assert.match(practiceMode, /function operationalDoName_\(env, liveName, date = ""\)/);
+  assert.match(practiceMode, /function operationalKvKey_\(env, liveKey, date = ""\)/);
   assert.match(worker, /env\.STUDENT_LOC\.idFromName\(operationalDoName_\(env, "GLOBAL"\)\)/);
 });
 
