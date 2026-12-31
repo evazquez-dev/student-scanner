@@ -8,6 +8,7 @@ const read = (rel) => fs.readFileSync(path.join(ROOT, rel), 'utf8');
 const exists = (rel) => fs.existsSync(path.join(ROOT, rel));
 
 const worker = read('cf-redcake/red-cake-77d5/src/worker.js');
+const index = read('cf-redcake/red-cake-77d5/src/index.js');
 const delivery = read('cf-redcake/red-cake-77d5/src/services/powerschool-attendance-delivery.js');
 const scanLog = read('cf-redcake/red-cake-77d5/src/services/scan-log.js');
 const logBuffer = read('cf-redcake/red-cake-77d5/src/durable-objects/log-buffer.js');
@@ -47,7 +48,7 @@ test('Attendance push, RFID debug, and incident evidence have Worker-side practi
 });
 
 test('Visitor routes deliberately run with LIVE policy', () => {
-  assert.match(worker, /handleVisitorKioskRoute_\(req, liveModeEnv_\(env\)/);
+  assert.match(index, /const handleVisitorDevice = isVisitorKiosk \? handleVisitorKioskRoute_ : handleVisitorPrintAgentRoute_;\s*return handleVisitorDevice\(req, liveModeEnv_\(prepared\.env\), ctx, path\)/);
   assert.match(worker, /handleVisitorAdminRoute_\(req, liveModeEnv_\(env\)/);
   assert.match(worker, /VISITOR_DESK_DO\.idFromName\(VISITOR_DESK_DO_NAME\)/);
 });

@@ -6,7 +6,9 @@ const { pathToFileURL } = require('node:url');
 const { mock } = require('node:test');
 
 const workerPath = path.resolve(__dirname, '../../cf-redcake/red-cake-77d5/src/worker.js');
+const indexPath = path.join(path.dirname(workerPath), 'index.js');
 const workerSource = fs.readFileSync(workerPath, 'utf8');
+const indexSource = fs.readFileSync(indexPath, 'utf8');
 const visitorRouteSource = fs.readFileSync(path.join(path.dirname(workerPath), 'routes/visitor-desk.js'), 'utf8');
 const visitorDeskSource = fs.readFileSync(path.join(path.dirname(workerPath), 'durable-objects/visitor-desk.js'), 'utf8');
 const wrangler = JSON.parse(fs.readFileSync(path.resolve(__dirname, '../../cf-redcake/red-cake-77d5/wrangler.jsonc'), 'utf8'));
@@ -203,10 +205,86 @@ async function pairedKioskVisit(instance, visitor = {}) {
 
 (async () => {
   const mod = await loadWorker();
-  const { default: entry, VisitorDeskDO } = await import(pathToFileURL(path.join(path.dirname(workerPath), 'index.js')).href);
+  const { default: entry, VisitorDeskDO } = await import(pathToFileURL(indexPath).href);
   const worker = await import(pathToFileURL(workerPath).href);
   assert.equal(VisitorDeskDO, worker.VisitorDeskDO);
   assert.equal(VisitorDeskDO.name, 'VisitorDeskDO');
+
+  {
+    const { send, calls, audits, pending } = visitorRequests(entry);
+    const fallback = mock.method(worker.default, 'fetch');
+    const devicePaths = [
+      '/visitor/kiosk/pair',
+      '/visitor/kiosk/submit',
+      '/visitor/kiosk/photo',
+      '/visitor/kiosk/returning_scan',
+      '/visitor/kiosk/returning_checkout',
+      '/visitor/kiosk/badge_checkout',
+      '/visitor/kiosk/idnyc_diagnostics',
+      '/visitor/print-agent/claim',
+      '/visitor/print-agent/complete',
+      '/visitor/print-agent/photo'
+    ];
+    for (const devicePath of devicePaths) {
+      const isKiosk = devicePath.startsWith('/visitor/kiosk/');
+      const response = await send(devicePath, {
+        method: 'PUT',
+        headers: { 'x-visitor-print-agent': 'print-agent-token' }
+      });
+      assert.equal(response.status, 405, devicePath);
+      assert.deepEqual(await response.json(), { ok: false, error: 'method_not_allowed' }, devicePath);
+      assert.equal(response.headers.get('access-control-allow-origin'), isKiosk ? deskOrigin : null, devicePath);
+      assert.equal(response.headers.get('access-control-allow-credentials'), null, devicePath);
+    }
+    assert.equal(fallback.mock.callCount(), 0, 'all ten device paths dispatch directly');
+
+    for (const unknownPath of ['/visitor/kiosk/unknown', '/visitor/print-agent/claim/']) {
+      const response = await send(unknownPath);
+      assert.equal(response.status, 200, unknownPath);
+      assert.deepEqual(await response.json(), { error: 'forbidden' }, unknownPath);
+      assert.equal(response.headers.get('access-control-allow-origin'), deskOrigin, unknownPath);
+    }
+
+    for (const [devicePath, credentialHeader] of [
+      ['/visitor/kiosk/submit', 'x-visitor-kiosk'],
+      ['/visitor/print-agent/claim', 'x-visitor-print-agent']
+    ]) {
+      const headers = {
+        'access-control-request-method': 'POST',
+        'access-control-request-headers': `content-type, ${credentialHeader}`
+      };
+      const response = await send(devicePath, { method: 'OPTIONS', headers });
+      assert.equal(response.status, 204);
+      assert.equal(await response.text(), '');
+      assert.equal(response.headers.get('access-control-allow-origin'), deskOrigin);
+      assert.equal(response.headers.get('access-control-allow-credentials'), null);
+      assert.equal(response.headers.get('access-control-allow-methods'), 'GET,POST,OPTIONS');
+      assert.ok(response.headers.get('access-control-allow-headers').split(/,\s*/).includes(credentialHeader));
+      assert.equal(response.headers.get('vary'), 'Origin');
+
+      const denied = await send(devicePath, {
+        method: 'OPTIONS',
+        headers: { ...headers, origin: 'https://unconfigured.example.org' }
+      });
+      assert.equal(denied.status, 403);
+      assert.equal(denied.headers.get('access-control-allow-origin'), null);
+      assert.equal(denied.headers.get('vary'), 'Origin');
+    }
+    assert.deepEqual(fallback.mock.calls.map(({ arguments: [request] }) => [
+      request.method, new URL(request.url).pathname
+    ]), [
+      ['GET', '/visitor/kiosk/unknown'],
+      ['GET', '/visitor/print-agent/claim/'],
+      ['OPTIONS', '/visitor/kiosk/submit'],
+      ['OPTIONS', '/visitor/kiosk/submit'],
+      ['OPTIONS', '/visitor/print-agent/claim'],
+      ['OPTIONS', '/visitor/print-agent/claim']
+    ]);
+    fallback.mock.restore();
+    assert.deepEqual(calls, []);
+    assert.deepEqual(audits, []);
+    assert.deepEqual(pending, []);
+  }
 
   {
     assert.equal(fs.existsSync(path.resolve(__dirname, '../../cf-redcake/.env.production')), false, 'local production secret file must not be packaged');
@@ -218,11 +296,12 @@ async function pairedKioskVisit(instance, visitor = {}) {
   }
 
   {
-    assert.doesNotMatch(workerSource + visitorRouteSource, /student_pickup/, 'Visitor Worker must not expose Visitor Student Pickup behavior');
+    const visitorHttpSource = workerSource + indexSource + visitorRouteSource;
+    assert.doesNotMatch(visitorHttpSource, /student_pickup/, 'Visitor Worker must not expose Visitor Student Pickup behavior');
     assert.doesNotMatch(visitorDeskSource, /student_pickup/, 'Visitor Desk state must not include Student Pickup behavior');
-    assert.doesNotMatch(workerSource + visitorRouteSource, /\/admin\/visitor\/link_student/, 'Visitor student-link route must be removed');
-    assert.doesNotMatch(workerSource + visitorRouteSource, /\/admin\/visitor\/student_search/, 'Visitor student search route must be removed');
-    assert.doesNotMatch(workerSource + visitorRouteSource, /\/admin\/visitor\/student_pickup_complete/, 'Visitor pickup route must be removed');
+    assert.doesNotMatch(visitorHttpSource, /\/admin\/visitor\/link_student/, 'Visitor student-link route must be removed');
+    assert.doesNotMatch(visitorHttpSource, /\/admin\/visitor\/student_search/, 'Visitor student search route must be removed');
+    assert.doesNotMatch(visitorHttpSource, /\/admin\/visitor\/student_pickup_complete/, 'Visitor pickup route must be removed');
     assert.doesNotMatch(visitorDeskSource, /\/pickup_begin|\/pickup_complete|\/pickup_fail/, 'VisitorDeskDO pickup routes must be removed');
     assert.match(workerSource, /function\s+applyEarlyDismissalEntries_/, 'standalone Early Dismissal helper must remain');
   }
@@ -385,7 +464,10 @@ async function pairedKioskVisit(instance, visitor = {}) {
     });
     assert.equal(direct.data.visit.status, 'checked_in');
     assert.ok(direct.data.visit.badge_checkout_token);
-    const { send, audits, calls, pending } = visitorRequests(entry, instance);
+    const r2 = new FakeR2();
+    const { send, audits, calls, pending } = visitorRequests(entry, instance, { r2 });
+    const storageWrites = ['put', 'delete', 'setAlarm'].map(method => mock.method(state.storage, method));
+    const photoWrites = ['put', 'delete'].map(method => mock.method(r2, method));
     const submitPath = '/visitor/kiosk/submit';
     const visitor = {
       visitor_first_name: 'Retry',
@@ -406,6 +488,11 @@ async function pairedKioskVisit(instance, visitor = {}) {
     const forbidden = await send(submitPath, { headers: badHeaders, body });
     assert.equal(forbidden.status, 403);
     assert.equal((await forbidden.json()).error, 'kiosk_forbidden');
+    for (const write of [...storageWrites, ...photoWrites]) {
+      assert.equal(write.mock.callCount(), 0);
+      write.mock.restore();
+    }
+    assert.deepEqual(audits, []);
     assert.equal(pending.length, 0);
 
     const submission = await send(submitPath, { headers, body });
@@ -1237,6 +1324,8 @@ async function pairedKioskVisit(instance, visitor = {}) {
     const { send, env, calls, audits, pending } = visitorRequests(entry, instance);
     const claimPath = '/visitor/print-agent/claim';
     const completePath = '/visitor/print-agent/complete';
+    const storageWrites = ['put', 'delete', 'setAlarm'].map(method => mock.method(state.storage, method));
+    const photoWrites = ['put', 'delete'].map(method => mock.method(env.VISITOR_PHOTOS, method));
     const headers = { 'x-visitor-print-agent': 'print-agent-token' };
     delete env.VISITOR_PRINT_AGENT_TOKEN;
     const unavailable = await send(claimPath);
@@ -1253,6 +1342,12 @@ async function pairedKioskVisit(instance, visitor = {}) {
     assert.equal((await send(completePath, { body: { success: true } })).status, 401);
     assert.deepEqual(calls, []);
     assert.equal(pending.length, 0);
+
+    for (const write of [...storageWrites, ...photoWrites]) {
+      assert.equal(write.mock.callCount(), 0);
+      write.mock.restore();
+    }
+    assert.deepEqual(audits, []);
 
     const agent = {
       agent_id: 'front-desk-test',
@@ -1462,14 +1557,14 @@ async function pairedKioskVisit(instance, visitor = {}) {
   }
 
   {
-    assert.match(workerSource, /\/visitor\/kiosk\/badge_checkout" \|\| path === "\/visitor\/kiosk\/idnyc_diagnostics"/, 'Top-level Worker dispatch must route NYCID diagnostics into the Visitor kiosk handler');
+    assert.match(indexSource, /VISITOR_KIOSK_PATHS\.has\(path\)/, 'Entry point must use the kiosk path list');
+    assert.match(visitorRouteSource, /export const VISITOR_KIOSK_PATHS = new Set\(\[[^\]]*'\/visitor\/kiosk\/idnyc_diagnostics'/, 'Kiosk path list must include NYCID diagnostics');
   }
 
   {
     assert.match(visitorRouteSource, /VISITOR_PRINT_AGENT_TOKEN/, 'Worker should require a dedicated print-agent secret');
-    assert.match(workerSource, /\/visitor\/print-agent\/claim/, 'Worker should expose the print-agent claim route');
-    assert.match(workerSource, /\/visitor\/print-agent\/complete/, 'Worker should expose the print-agent completion route');
-    assert.match(workerSource, /\/visitor\/print-agent\/photo/, 'Worker should expose the token-scoped print-agent photo route');
+    assert.match(indexSource, /VISITOR_PRINT_AGENT_PATHS\.has\(path\)/, 'Entry point must use the print-agent path list');
+    assert.match(visitorRouteSource, /export const VISITOR_PRINT_AGENT_PATHS = new Set\(\[\s*'\/visitor\/print-agent\/claim',\s*'\/visitor\/print-agent\/complete',\s*'\/visitor\/print-agent\/photo'\s*\]\)/, 'Print-agent path list must include claim, complete, and token-scoped photo');
   }
 
   console.log('visitor_worker_repair tests passed');

@@ -322,6 +322,7 @@ test('SAFETY: Practice mode fails closed and Attendance Diagnostics cannot read 
 
 test('SAFETY: force-live helper stays restricted to approved Visitor/control-plane/live-only delivery contexts', () => {
   const worker = read(WORKER_REL);
+  const index = read(INDEX_REL);
   const needle = 'liveModeEnv_(env)';
   const positions = [];
   let at = 0;
@@ -350,8 +351,6 @@ test('SAFETY: force-live helper stays restricted to approved Visitor/control-pla
 
     const approved =
       /function\s+liveModeEnv_/.test(line)
-      || /handleVisitorKioskRoute_/.test(line)
-      || /handleVisitorPrintAgentRoute_/.test(line)
       || /handleVisitorAdminRoute_/.test(line)
       || (line.includes('writeAudit(liveModeEnv_(env)') && around.includes('update_external_nav_links'))
       || (line.includes('const liveEnv = liveModeEnv_(env)') && approvedPushRoutes.some((route) => nearestPathBlock.includes(`path === "${route}"`)))
@@ -360,8 +359,8 @@ test('SAFETY: force-live helper stays restricted to approved Visitor/control-pla
     assert.equal(approved, true, `unapproved force-live usage: ${line}`);
   }
 
-  assert.match(worker, /handleVisitorKioskRoute_\(req, liveModeEnv_\(env\), ctx, path\)/);
-  assert.match(worker, /handleVisitorPrintAgentRoute_\(req, liveModeEnv_\(env\), ctx, path\)/);
+  assert.equal([...index.matchAll(/\bliveModeEnv_\s*\(/g)].length, 1);
+  assert.match(index, /const isVisitorKiosk = VISITOR_KIOSK_PATHS\.has\(path\);\s*if \(\(isVisitorKiosk \|\| VISITOR_PRINT_AGENT_PATHS\.has\(path\)\) && req\.method !== 'OPTIONS'\) \{[^}]*return handleVisitorDevice\(req, liveModeEnv_\(prepared\.env\), ctx, path\);\s*\}/);
   assert.match(worker, /handleVisitorAdminRoute_\(req, liveModeEnv_\(env\), ctx, path\)/);
   assert.match(worker, /function operationalDoName_\(env, liveName, date = ""\)/);
   assert.match(worker, /function operationalKvKey_\(env, liveKey, date = ""\)/);
