@@ -49,7 +49,7 @@ test('Attendance push, RFID debug, and incident evidence have Worker-side practi
 
 test('Visitor routes deliberately run with LIVE policy', () => {
   assert.match(index, /const handleVisitorDevice = isVisitorKiosk \? handleVisitorKioskRoute_ : handleVisitorPrintAgentRoute_;\s*return handleVisitorDevice\(req, liveModeEnv_\(prepared\.env\), ctx, path\)/);
-  assert.match(worker, /handleVisitorAdminRoute_\(req, liveModeEnv_\(env\)/);
+  assert.match(index, /if \(path\.startsWith\('\/admin\/visitor\/'\) && req\.method !== 'OPTIONS'\) \{[^}]*return handleVisitorAdminRoute_\(req, liveModeEnv_\(prepared\.env\), ctx, path\);\s*\}/);
   assert.match(worker, /VISITOR_DESK_DO\.idFromName\(VISITOR_DESK_DO_NAME\)/);
 });
 

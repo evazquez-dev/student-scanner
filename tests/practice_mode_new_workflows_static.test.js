@@ -98,6 +98,6 @@ assert.match(diagnostics, /history_scope: 'practice_only'/);
 
 // Visitor Management remains the one intentional live operational exception.
 assert.match(index, /const handleVisitorDevice = isVisitorKiosk \? handleVisitorKioskRoute_ : handleVisitorPrintAgentRoute_;\s*return handleVisitorDevice\(req, liveModeEnv_\(prepared\.env\), ctx, path\)/);
-assert.match(worker, /handleVisitorAdminRoute_\(req, liveModeEnv_\(env\), ctx, path\)/);
+assert.match(index, /if \(path\.startsWith\('\/admin\/visitor\/'\) && req\.method !== 'OPTIONS'\) \{[^}]*return handleVisitorAdminRoute_\(req, liveModeEnv_\(prepared\.env\), ctx, path\);\s*\}/);
 
 console.log('practice_mode_new_workflows_static.test.js: PASS');

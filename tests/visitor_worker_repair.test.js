@@ -949,29 +949,77 @@ async function pairedKioskVisit(instance, visitor = {}) {
     const { send, roster, calls, audits, pending } = visitorRequests(entry, instance);
     const securityEmail = 'security@example.org';
     const headers = { 'x-admin-session': 'synthetic-staff-session' };
+    const pairPath = '/admin/visitor/kiosk_pair_code';
+    const unknownPath = '/admin/visitor/unknown';
+    const body = { label: 'Practice test kiosk' };
     roster.set('admin:sessions:synthetic-staff-session', JSON.stringify({ email: securityEmail, role: 'editor' }));
     assert.equal((await (await send('/system/mode')).json()).mode, 'practice');
 
-    const noSession = await send('/admin/visitor/state', { method: 'POST' });
+    const noSession = await send(pairPath, { body });
     assert.equal(noSession.status, 401);
     assert.equal((await noSession.json()).error, 'no_session');
-    const noPermission = await send('/admin/visitor/state', { method: 'POST', headers });
+    const noPermission = await send(pairPath, { headers, body });
     assert.equal(noPermission.status, 403);
     assert.equal((await noPermission.json()).error, 'visitor_desk_forbidden');
-    assert.deepEqual(calls, []);
 
     roster.set('visitor_desk_allowlist_v1', JSON.stringify({ emails: [securityEmail] }));
+    roster.set('admin:sessions:synthetic-preview-session', JSON.stringify({
+      email: 'admin@example.org', role: 'super_admin', view_as_email: securityEmail
+    }));
+    const preview = await send(pairPath, {
+      headers: { 'x-admin-session': 'synthetic-preview-session' }, body
+    });
+    assert.equal(preview.status, 403);
+    assert.equal((await preview.json()).error, 'view_as_read_only');
+    const badOrigin = await send(pairPath, {
+      headers: { ...headers, origin: 'https://unapproved.example.org' }, body
+    });
+    assert.equal(badOrigin.status, 403);
+    assert.equal((await badOrigin.json()).error, 'origin_forbidden');
+    assert.equal(badOrigin.headers.get('access-control-allow-origin'), null);
+
+    const signedOutUnknown = await send(unknownPath);
+    assert.equal(signedOutUnknown.status, 401);
+    assert.deepEqual(await signedOutUnknown.json(), { ok: false, error: 'no_session' });
+    const authorizedUnknown = await send(unknownPath, { headers });
+    assert.equal(authorizedUnknown.status, 404);
+    assert.deepEqual(await authorizedUnknown.json(), { ok: false, error: 'not_found' });
     const wrongMethod = await send('/admin/visitor/state', { method: 'POST', headers });
     assert.equal(wrongMethod.status, 405);
-    assert.deepEqual(calls, []);
-    const stateResponse = await send('/admin/visitor/state', { headers });
-    assert.equal(stateResponse.status, 200);
-    assert.equal(stateResponse.headers.get('access-control-allow-origin'), deskOrigin);
-    assert.equal(stateResponse.headers.get('access-control-allow-credentials'), 'true');
-    assert.equal((await stateResponse.json()).print_agent.configured, true);
 
-    const paired = await send('/admin/visitor/kiosk_pair_code', { headers, body: { label: 'Practice test kiosk' } });
-    assert.equal(paired.status, 200);
+    const baseFetch = mock.method(worker.default, 'fetch');
+    try {
+      const preflight = await send(pairPath, {
+        method: 'OPTIONS',
+        headers: { 'access-control-request-method': 'POST', 'access-control-request-headers': 'x-admin-session' }
+      });
+      assert.equal(preflight.status, 204);
+      assert.equal(preflight.headers.get('access-control-allow-origin'), deskOrigin);
+      assert.equal(preflight.headers.get('access-control-allow-credentials'), 'true');
+      assert.match(preflight.headers.get('access-control-allow-headers'), /\bx-admin-session\b/);
+      assert.equal(await preflight.text(), '');
+      assert.equal(baseFetch.mock.callCount(), 1, 'preflight uses the legacy Worker');
+      baseFetch.mock.resetCalls();
+
+      assert.deepEqual(calls, []);
+      assert.deepEqual(pending, []);
+      assert.deepEqual(audits, []);
+
+      const stateResponse = await send('/admin/visitor/state', { headers });
+      assert.equal(stateResponse.status, 200);
+      assert.equal(stateResponse.headers.get('access-control-allow-origin'), deskOrigin);
+      assert.equal(stateResponse.headers.get('access-control-allow-credentials'), 'true');
+      assert.equal((await stateResponse.json()).print_agent.configured, true);
+
+      const paired = await send(pairPath, { headers, body });
+      assert.equal(paired.status, 200);
+      assert.equal(paired.headers.get('access-control-allow-origin'), deskOrigin);
+      assert.equal(paired.headers.get('access-control-allow-credentials'), 'true');
+      assert.equal((await paired.json()).ok, true);
+      assert.equal(baseFetch.mock.callCount(), 0, 'Visitor Desk read and mutation dispatch directly');
+    } finally {
+      baseFetch.mock.restore();
+    }
     assert.deepEqual(calls, [
       { path: '/state', method: 'GET', body: null },
       { path: '/create_pair_code', method: 'POST', body: { actor_email: securityEmail, label: 'Practice test kiosk' } }
