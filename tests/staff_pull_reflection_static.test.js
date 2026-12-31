@@ -12,6 +12,7 @@ const attendanceCodePolicy = read('cf-redcake/red-cake-77d5/src/services/attenda
 const attendanceDOClient = read('cf-redcake/red-cake-77d5/src/services/attendance-do-client.js');
 const physicalSchedule = read('cf-redcake/red-cake-77d5/src/services/physical-schedule.js');
 const transitions = read('cf-redcake/red-cake-77d5/src/services/scheduled-location-transitions.js');
+const holdPolicy = read('cf-redcake/red-cake-77d5/src/services/student-hold-policy.js');
 const meetingPreview = read('cf-redcake/red-cake-77d5/src/services/attendance-meeting-preview.js');
 const studentLocation = read('cf-redcake/red-cake-77d5/src/durable-objects/student-location.js');
 const classSessionDO = read('cf-redcake/red-cake-77d5/src/durable-objects/class-session.js');
@@ -125,7 +126,7 @@ test('Reflection Hold ownership is independent of physical state date and physic
 
 test('after-school baseline reset respects Staff Pull, Reflection Hold, Regents Prep, and Late Arrival obligations', () => {
   const reset = between(transitions, 'async function maybeAfterSchoolOffCampusReset', 'return { flushClassLocationsToHallway, maybeAfterSchoolOffCampusReset };');
-  const activeHold = between(worker, 'function activeHoldInfo_(state, date)', '__name(activeHoldInfo_, "activeHoldInfo_")');
+  const activeHold = between(holdPolicy, 'function activeHoldInfo_(state, date)', 'function isReflectionHoldState_');
   assert.match(reset, /activeHoldInfo_\(cur, dateISO\)/);
   assert.match(activeHold, /held_date/);
   assert.match(activeHold, /held_by_email/);
