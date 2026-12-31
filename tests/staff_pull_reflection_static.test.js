@@ -7,6 +7,7 @@ const ROOT = path.resolve(__dirname, '..', '..');
 const read = (rel) => fs.readFileSync(path.join(ROOT, rel), 'utf8');
 
 const worker = read('cf-redcake/red-cake-77d5/src/worker.js');
+const transitions = read('cf-redcake/red-cake-77d5/src/services/scheduled-location-transitions.js');
 const meetingPreview = read('cf-redcake/red-cake-77d5/src/services/attendance-meeting-preview.js');
 const studentLocation = read('cf-redcake/red-cake-77d5/src/durable-objects/student-location.js');
 const classSessionDO = read('cf-redcake/red-cake-77d5/src/durable-objects/class-session.js');
@@ -114,7 +115,7 @@ test('Reflection Hold ownership is independent of physical state date and physic
 });
 
 test('after-school baseline reset respects Staff Pull, Reflection Hold, Regents Prep, and Late Arrival obligations', () => {
-  const reset = between(worker, 'async function maybeAfterSchoolOffCampusReset', '__name(maybeAfterSchoolOffCampusReset');
+  const reset = between(transitions, 'async function maybeAfterSchoolOffCampusReset', 'return { flushClassLocationsToHallway, maybeAfterSchoolOffCampusReset };');
   const activeHold = between(worker, 'function activeHoldInfo_(state, date)', '__name(activeHoldInfo_, "activeHoldInfo_")');
   assert.match(reset, /activeHoldInfo_\(cur, dateISO\)/);
   assert.match(activeHold, /held_date/);

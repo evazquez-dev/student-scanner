@@ -10,7 +10,8 @@ async function loadWorkerFresh(){
   return import(workerUrl + `?campus_out_mode=${Date.now()}_${Math.random()}`);
 }
 
-test('manual_scan_out disables automatic end-of-day Off Campus reset before any reset marker or location mutation', async () => {
+test('manual_scan_out disables automatic end-of-day Off Campus reset before any reset marker or location mutation', async t => {
+  t.mock.timers.enable({ apis: ['Date'], now: new Date('2026-12-10T20:00:00.000Z') });
   const { maybeAfterSchoolOffCampusReset } = await loadWorkerFresh();
   const touched = [];
   const env = {
@@ -37,14 +38,7 @@ test('manual_scan_out disables automatic end-of-day Off Campus reset before any 
     }
   };
 
-  const today = new Date().toLocaleDateString('en-US', {
-    timeZone:'America/New_York',
-    year:'numeric',
-    month:'2-digit',
-    day:'2-digit'
-  }).replace(/(\d{2})\/(\d{2})\/(\d{4})/, '$3-$1-$2');
-
-  const result = await maybeAfterSchoolOffCampusReset(env, today);
+  const result = await maybeAfterSchoolOffCampusReset(env, '2026-12-10');
   assert.deepEqual(result, {
     ok:true,
     skipped:'manual_scan_out_enabled',

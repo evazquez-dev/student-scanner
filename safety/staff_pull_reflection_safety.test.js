@@ -5,6 +5,7 @@ const path = require('node:path');
 
 const ROOT = path.resolve(__dirname, '..', '..');
 const worker = fs.readFileSync(path.join(ROOT, 'cf-redcake/red-cake-77d5/src/worker.js'), 'utf8');
+const transitions = fs.readFileSync(path.join(ROOT, 'cf-redcake/red-cake-77d5/src/services/scheduled-location-transitions.js'), 'utf8');
 const classSessionDO = fs.readFileSync(path.join(ROOT, 'cf-redcake/red-cake-77d5/src/durable-objects/class-session.js'), 'utf8');
 const staffPull = fs.readFileSync(path.join(ROOT, 'cf-redcake/red-cake-77d5/src/durable-objects/student-location-staff-pull.js'), 'utf8');
 const reflectionHoldDO = fs.readFileSync(path.join(ROOT, 'cf-redcake/red-cake-77d5/src/durable-objects/student-location-reflection-hold.js'), 'utf8');
@@ -41,7 +42,9 @@ test('SAFETY: Reflection Hold state failures cannot be reported as successful mu
 });
 
 test('SAFETY: end-of-day reset cannot synthesize Off Campus through an active exit obligation', () => {
-  const reset = worker.slice(worker.indexOf('async function maybeAfterSchoolOffCampusReset'), worker.indexOf('__name(maybeAfterSchoolOffCampusReset'));
+  const resetStart = transitions.indexOf('async function maybeAfterSchoolOffCampusReset');
+  assert.notEqual(resetStart, -1);
+  const reset = transitions.slice(resetStart);
   const activeHold = worker.slice(worker.indexOf('function activeHoldInfo_(state, date)'), worker.indexOf('__name(activeHoldInfo_, "activeHoldInfo_")'));
   assert.match(reset, /activeHoldInfo_\(cur, dateISO\)/);
   assert.match(reset, /afterSchoolExitHoldFor_/);
