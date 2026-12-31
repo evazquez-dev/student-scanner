@@ -3,6 +3,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 const { pathToFileURL } = require('node:url');
+const { mock } = require('node:test');
 
 const workerPath = path.resolve(__dirname, '../../cf-redcake/red-cake-77d5/src/worker.js');
 const workerSource = fs.readFileSync(workerPath, 'utf8');
@@ -17,7 +18,7 @@ async function loadWorker() {
     .replace(/^(import[ \t]+[^;\r\n]*?\bfrom[ \t]*)(['"])(\.{1,2}\/[^'"\r\n]+)\2/gm,
       (_match, prefix, _quote, specifier) =>
         prefix + JSON.stringify(pathToFileURL(path.resolve(path.dirname(workerPath), specifier)).href))
-    .replace('export {\n', 'export {\n  allowedCorsOrigin_,\n  badAdminMutationOrigin_,\n  parseReturningPassScan_,\n  returningPhotoCurrent_,\n  sanitizeVisitorPatch_,\n  sanitizeVisitorVerification_,\n  visitorGasProfilePayload_,\n  visitorGasVisitPayload_,\n  visitorNycMonth_,\n  visitorPhotoKey_,\n');
+    .replace('export {\n', 'export {\n  allowedCorsOrigin_,\n  badAdminMutationOrigin_,\n  parseReturningPassScan_,\n  returningPhotoCurrent_,\n  visitorGasProfilePayload_,\n  visitorGasVisitPayload_,\n  visitorNycMonth_,\n  visitorPhotoKey_,\n  visitorRecordPolicy,\n');
   return import(`data:text/javascript;base64,${Buffer.from(src).toString('base64')}`);
 }
 
@@ -26,7 +27,7 @@ class FakeStorage {
     this.map = new Map();
     this.alarmAt = 0;
   }
-  async get(key) { return this.map.get(key); }
+  async get(key) { return structuredClone(this.map.get(key)); }
   async put(key, value) {
     if (key && typeof key === 'object' && !(key instanceof String)) {
       Object.entries(key).forEach(([k, v]) => this.map.set(k, v));
@@ -227,20 +228,21 @@ async function pairedKioskVisit(instance, visitor = {}) {
   }
 
   {
-    const patch = mod.sanitizeVisitorPatch_({ visitor_first_name: 'Maria' });
+    const { sanitizeVisitorPatch_, sanitizeVisitorVerification_ } = mod.visitorRecordPolicy;
+    const patch = sanitizeVisitorPatch_({ visitor_first_name: 'Maria' });
     assert.deepEqual(patch, { visitor_first_name: 'Maria' });
     assert.equal(Object.prototype.hasOwnProperty.call(patch, 'student_osis'), false);
 
-    const clear = mod.sanitizeVisitorPatch_({ destination: null });
+    const clear = sanitizeVisitorPatch_({ destination: null });
     assert.deepEqual(clear, { destination: '' });
 
-    const dob = mod.sanitizeVisitorPatch_({ date_of_birth: '1980-01-02' });
+    const dob = sanitizeVisitorPatch_({ date_of_birth: '1980-01-02' });
     assert.deepEqual(dob, { date_of_birth: '1980-01-02' });
 
-    const badDob = mod.sanitizeVisitorPatch_({ date_of_birth: '1980-02-31' });
+    const badDob = sanitizeVisitorPatch_({ date_of_birth: '1980-02-31' });
     assert.deepEqual(badDob, { date_of_birth: '' });
 
-    const verification = mod.sanitizeVisitorVerification_({ id_verified: false }, 'security@example.org');
+    const verification = sanitizeVisitorVerification_({ id_verified: false }, 'security@example.org');
     assert.equal(verification.id_verified, false);
     assert.equal(verification.id_verified_at, '');
     assert.equal(verification.id_verified_by, '');
@@ -894,6 +896,132 @@ async function pairedKioskVisit(instance, visitor = {}) {
     assert.equal(audits[0].practice, false);
     assert.equal(audits[0].action, 'visitor_kiosk_pair_code');
     assert.equal(audits[0].who, securityEmail);
+  }
+
+  {
+    // UTC has rolled over to January 2, while New York is still on January 1.
+    const now = '2026-01-02T02:00:00.000Z';
+    mock.timers.enable({ apis: ['Date'], now: Date.parse(now) });
+    try {
+      const state = new FakeState();
+      const instance = new VisitorDeskDO(state, {});
+      const credential = await pairKiosk(instance);
+      const { send, roster, calls, pending } = visitorRequests(entry, instance);
+      const actor = 'security@example.org';
+      const staffHeaders = { 'x-admin-session': 'synthetic-staff-session' };
+      const kioskHeaders = { 'x-visitor-kiosk': credential };
+      roster.set('admin:sessions:synthetic-staff-session', JSON.stringify({ email: actor, role: 'editor' }));
+      roster.set('visitor_desk_allowlist_v1', JSON.stringify({ emails: [actor] }));
+
+      async function post(path, headers, body, status, expectedCall) {
+        const before = calls.length;
+        const response = await send(path, { headers, body });
+        assert.equal(response.status, status, path);
+        assert.deepEqual(calls.slice(before), expectedCall ? [{ method: 'POST', ...expectedCall }] : [], path);
+        return response.json();
+      }
+
+      const kioskPath = '/visitor/kiosk/submit';
+      const staffPath = '/admin/visitor/staff_create';
+      const requiredError = (...missing) => ({ ok: false, error: 'missing_required_fields', missing });
+      for (const [path, headers] of [[kioskPath, kioskHeaders], [staffPath, staffHeaders]]) {
+        const malformed = await post(path, headers, { visitor: { date_of_birth: '1980-02-31' } }, 400);
+        assert.deepEqual(malformed, requiredError('first_name', 'last_name', 'date_of_birth', 'visitor_type', 'purpose'));
+        const future = await post(path, headers, { visitor: { date_of_birth: '2026-01-02' } }, 400);
+        assert.deepEqual(future, requiredError('first_name', 'last_name', 'date_of_birth_future', 'visitor_type', 'purpose'));
+      }
+
+      const visitor = {
+        first_name: '  Ｔest  ', middle_name: ' Q ', last_name: ' Guest ',
+        date_of_birth: '2026-01-01', visitor_type: 'School Guest', purpose: 'School-Event',
+        organization: ' Test   Group ', destination: ' Front Desk ', person_department: ' Main Office ',
+        host_email: ' HOST@EXAMPLE.ORG ', additional_detail: ' Synthetic  visit ', id_verified: 'yes'
+      };
+      const normalized = {
+        language: 'en', visitor_first_name: 'Test', visitor_middle_name: 'Q', visitor_last_name: 'Guest',
+        date_of_birth: '2026-01-01', visitor_type: 'school_guest', purpose: 'school_event',
+        organization: 'Test Group', returning_opt_in: false, returning_claim: '', destination: 'Front Desk',
+        host_name: 'Main Office', host_email: 'host@example.org', notes: 'Synthetic visit'
+      };
+      const unverified = {
+        id_verified: false, id_document_type: '', id_issuing_jurisdiction: '',
+        id_expired: false, id_verified_at: '', id_verified_by: ''
+      };
+      const verified = {
+        ...unverified, id_verified: true, id_document_type: 'Driver License / State ID',
+        id_verified_at: now, id_verified_by: actor
+      };
+      const persistence = (pending_count) => ({
+        ok: false, pending_count, oldest_pending_at: now, next_retry_at: ''
+      });
+      async function storedVisit(id) {
+        const { returning_claim_id, ...visit } = await state.storage.get(`visit:${id}`);
+        assert.equal(returning_claim_id, '');
+        return visit;
+      }
+
+      const kiosk = await post(kioskPath, kioskHeaders, { visitor, dedupe_key: ' synthetic ' }, 200, {
+        path: '/submit',
+        body: { kiosk_credential: credential, dedupe_key: 'synthetic', returning_claim: '', visitor: normalized }
+      });
+      const kioskVisit = await storedVisit(kiosk.visit.visit_id);
+      assert.deepEqual(kiosk, {
+        ok: true, visit: kioskVisit, profile: null, photo_reused: false, persistence: persistence(1)
+      });
+      assert.equal(kioskVisit.id_verified, false);
+      assert.equal(kioskVisit.date_of_birth, '2026-01-01');
+
+      const staff = await post(staffPath, staffHeaders, { visitor }, 200, {
+        path: '/staff_create',
+        body: { actor_email: actor, direct_admit: false, visitor: { ...normalized, ...verified, photo_required_override: false } }
+      });
+      const staffVisit = await storedVisit(staff.visit.visit_id);
+      assert.deepEqual(staff, {
+        ok: true, visit: staffVisit, direct_admit: false, print_job: null, persistence: persistence(2)
+      });
+      for (const [key, value] of Object.entries(verified)) assert.equal(staffVisit[key], value);
+
+      const visit_id = staffVisit.visit_id;
+      const update = (op, patch) => ({ path: '/update', body: { op, visit_id, actor_email: actor, patch } });
+      const editPath = '/admin/visitor/edit';
+      const verifyPath = '/admin/visitor/verify';
+      const editPatch = { host_name: 'Updated Office', notes: '' };
+      const edited = await post(editPath, staffHeaders, {
+        visit_id, patch: { person_department: ' Updated Office ', notes: null, additional_detail: 'Ignored alias' }
+      }, 200, update('edit', editPatch));
+      const editedVisit = { ...staffVisit, ...editPatch };
+      assert.deepEqual(edited, { ok: true, visit: editedVisit, persistence: persistence(2) });
+      assert.deepEqual(await storedVisit(visit_id), editedVisit);
+
+      for (const [input, date_of_birth, missing] of [
+        ['1980-02-31', '', 'date_of_birth'],
+        ['2026-01-02', '2026-01-02', 'date_of_birth_future'],
+        [null, '', 'date_of_birth']
+      ]) {
+        const rejected = await post(editPath, staffHeaders, {
+          visit_id, patch: { date_of_birth: input }
+        }, 400, update('edit', { date_of_birth }));
+        assert.deepEqual(rejected, requiredError(missing));
+        assert.deepEqual(await storedVisit(visit_id), editedVisit);
+      }
+
+      const cleared = await post(verifyPath, staffHeaders, {
+        visit_id, verification: { id_verified: 'no', id_document_type: 'Ignored', id_expired: 'yes' }
+      }, 200, update('verify', unverified));
+      // Storage still supplies the update timestamp and actor for an unverified record.
+      const clearedVisit = { ...editedVisit, ...unverified, id_verified_at: now, id_verified_by: actor };
+      assert.deepEqual(cleared, { ok: true, visit: clearedVisit, persistence: persistence(2) });
+      const reverified = await post(verifyPath, staffHeaders, {
+        visit_id, verification: { id_verified: 'y' }
+      }, 200, update('verify', verified));
+      assert.deepEqual(reverified, {
+        ok: true, visit: { ...clearedVisit, ...verified }, persistence: persistence(2)
+      });
+      assert.deepEqual(await storedVisit(visit_id), reverified.visit);
+      await Promise.all(pending);
+    } finally {
+      mock.timers.reset();
+    }
   }
 
   {
