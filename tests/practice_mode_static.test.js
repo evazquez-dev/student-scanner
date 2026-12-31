@@ -12,6 +12,8 @@ const scanLog = read('cf-redcake/red-cake-77d5/src/services/scan-log.js');
 const logBuffer = read('cf-redcake/red-cake-77d5/src/durable-objects/log-buffer.js');
 const fidelityBuffer = read('cf-redcake/red-cake-77d5/src/durable-objects/fidelity-event-buffer.js');
 const behavior = read('cf-redcake/red-cake-77d5/src/routes/behavior-legacy.js');
+const behaviorCache = read('cf-redcake/red-cake-77d5/src/durable-objects/behavior-log-cache.js');
+const behaviorCacheService = read('cf-redcake/red-cake-77d5/src/services/behavior-log-cache.js');
 const incidentRoute = read('cf-redcake/red-cake-77d5/src/routes/incidents.js');
 const incidentService = read('cf-redcake/red-cake-77d5/src/services/incidents.js');
 const studentScansService = read('cf-redcake/red-cake-77d5/src/services/student-scans.js');
@@ -125,11 +127,11 @@ test('Practice scans and behaviors remain queryable for the current practice day
   assert.match(scanLog, /function practiceScanRecordFromLogRow_/);
   assert.match(logBuffer, /path === "\/query"[\s\S]{0,650}practiceScanRecordFromLogRow_/);
   assert.match(behavior, /putPracticeRecord_\(env, "behavior", practiceBehavior/);
-  assert.match(worker, /path === "\/list_all"[\s\S]{0,700}sanitizeBehaviorLogCacheEntry_/);
+  assert.match(behaviorCache, /path === "\/list_all"[\s\S]{0,700}sanitizeBehaviorLogCacheEntry_/);
 });
 
 test('Practice behavior edits persist only in practice storage', () => {
-  assert.match(worker, /async function updatePracticeBehavior_/);
-  assert.match(worker, /await env\.ROSTER\.put\(key, JSON\.stringify\(next\), practicePutOptions_\(env\)\)/);
+  assert.match(behaviorCacheService, /async function updatePracticeBehavior_/);
+  assert.match(behaviorCacheService, /await env\.ROSTER\.put\(key, JSON\.stringify\(next\), practicePutOptions_\(env\)\)/);
   assert.match(behavior, /Practice behavior updated for today only/);
 });
