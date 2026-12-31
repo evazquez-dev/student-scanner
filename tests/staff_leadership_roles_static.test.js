@@ -7,7 +7,7 @@ const root = path.resolve(__dirname, '..', '..');
 const gas = fs.readFileSync(path.join(root, 'Google Apps Script/clasp-projects/student-scanner-gas/Code.js'), 'utf8');
 const roster = fs.readFileSync(path.join(root, 'cf-redcake/red-cake-77d5/src/services/academic-roster.js'), 'utf8');
 const access = fs.readFileSync(path.join(root, 'cf-redcake/red-cake-77d5/src/services/admin-session.js'), 'utf8');
-const legacyWorker = fs.readFileSync(path.join(root, 'cf-redcake/red-cake-77d5/src/worker.js'), 'utf8');
+const legacyRoster = fs.readFileSync(path.join(root, 'cf-redcake/red-cake-77d5/src/services/legacy-academic-roster.js'), 'utf8');
 
 test('All HS Staff academic-roster pull includes scoped GTL/DC leadership metadata', () => {
   assert.match(gas, /ACADEMIC_STAFF_SHEET:\s*'All HS Staff'/);
@@ -21,9 +21,9 @@ test('All HS Staff academic-roster pull includes scoped GTL/DC leadership metada
 test('compiled staff mapping and admin access preserve scoped leadership roles without changing auth role', () => {
   assert.match(roster, /is_grade_team_lead/);
   assert.match(roster, /is_district_chair/);
-  assert.match(legacyWorker, /leadership_roles/);
-  assert.match(legacyWorker, /is_grade_team_lead/);
-  assert.match(legacyWorker, /is_district_chair/);
+  assert.match(legacyRoster, /leadership_roles/);
+  assert.match(legacyRoster, /is_grade_team_lead/);
+  assert.match(legacyRoster, /is_district_chair/);
   assert.match(access, /staff_profile:/);
   assert.match(access, /leadership_roles/);
   assert.match(access, /is_grade_team_lead/);
