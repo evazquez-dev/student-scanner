@@ -6,6 +6,7 @@ const path = require('node:path');
 const root = path.resolve(__dirname, '..', '..');
 const html = fs.readFileSync(path.join(root, 'student-scanner', 'index.html'), 'utf8');
 const worker = fs.readFileSync(path.join(root, 'cf-redcake', 'red-cake-77d5', 'src', 'worker.js'), 'utf8');
+const physicalSchedule = fs.readFileSync(path.join(root, 'cf-redcake', 'red-cake-77d5', 'src', 'services', 'physical-schedule.js'), 'utf8');
 const handler = fs.readFileSync(path.join(root, 'cf-redcake', 'red-cake-77d5', 'src', 'routes', 'authoritative-scan-event.js'), 'utf8');
 const studentLocation = fs.readFileSync(path.join(root, 'cf-redcake', 'red-cake-77d5', 'src', 'durable-objects', 'student-location.js'), 'utf8');
 const doEvent = fs.readFileSync(path.join(root, 'cf-redcake', 'red-cake-77d5', 'src', 'durable-objects', 'student-location-scan-event.js'), 'utf8');
@@ -111,11 +112,11 @@ test('out-of-order confirmations update their own history rows without stealing 
 
 
 test('physical classroom routing uses one supervised-lunch-aware effective room resolver for active and Arrival Window scans', () => {
-  const resolver = between(worker, 'function effectivePhysicalScheduleSlotForOsis_', '__name(effectivePhysicalScheduleSlotForOsis_');
+  const resolver = between(physicalSchedule, 'function effectivePhysicalScheduleSlotForOsis_(', 'async function currentClassForOsis(');
   assert.match(resolver, /findSupervisedLunchAssignmentForOsisPeriod_/);
   assert.match(resolver, /supervised\.room/);
 
-  const kiosk = between(worker, 'async function kioskAccessForOsis(', '__name(kioskAccessForOsis');
+  const kiosk = between(physicalSchedule, 'async function kioskAccessForOsis(', 'function applyEffectiveKioskContextToResolved_(');
   assert.match(kiosk, /effectivePhysicalScheduleSlotForOsis_/);
   assert.match(kiosk, /const nextSlot = effectiveSlot\(nextId\)/);
   assert.match(kiosk, /shouldRoom:\s*nextRoom/);

@@ -57,6 +57,7 @@ test('before the first bell, morning guidance skips roomless Period 0 and sends 
   const destination = await morningDestinationForOsis_(env, '1001', cls, now);
   assert.equal(destination.periodId, 'ADV');
   assert.equal(destination.room, '310');
+  assert.equal(destination.course, 'Advisory');
   assert.equal(destination.reason, 'next_assigned_period');
 });
 
@@ -84,6 +85,7 @@ test('while Advisory is active, morning guidance stays on the Advisory room', as
   const destination = await morningDestinationForOsis_(env, '1001', cls, now);
   assert.equal(destination.periodId, 'ADV');
   assert.equal(destination.room, '310');
+  assert.equal(destination.course, 'Advisory');
   assert.equal(destination.reason, 'active_period');
 });
 
@@ -95,6 +97,7 @@ test('a student without Advisory skips it and receives the next assigned period 
   const destination = await morningDestinationForOsis_(env, '1002', cls, now);
   assert.equal(destination.periodId, '1');
   assert.equal(destination.room, '212');
+  assert.equal(destination.course, 'English 9');
   assert.equal(destination.reason, 'next_assigned_period');
 });
 

@@ -7,6 +7,7 @@ const ROOT = path.resolve(__dirname, '..', '..');
 const read = (rel) => fs.readFileSync(path.join(ROOT, rel), 'utf8');
 
 const worker = read('cf-redcake/red-cake-77d5/src/worker.js');
+const physicalSchedule = read('cf-redcake/red-cake-77d5/src/services/physical-schedule.js');
 const transitions = read('cf-redcake/red-cake-77d5/src/services/scheduled-location-transitions.js');
 const meetingPreview = read('cf-redcake/red-cake-77d5/src/services/attendance-meeting-preview.js');
 const studentLocation = read('cf-redcake/red-cake-77d5/src/durable-objects/student-location.js');
@@ -55,7 +56,7 @@ test('Staff Pull mutations are atomic obligations rather than generic location o
 });
 
 test('Staff Pull schedule context uses authoritative dynamic Supervised Lunch room resolution', () => {
-  const sched = between(worker, 'async function computeNowNextScheduleForOsis', '__name(computeNowNextScheduleForOsis');
+  const sched = between(physicalSchedule, 'async function computeNowNextScheduleForOsis(', 'function to12Clock(');
   assert.match(sched, /loadSupervisedLunchAssignments/);
   assert.match(sched, /effectivePhysicalScheduleSlotForOsis_/);
   assert.doesNotMatch(sched, /resolvedScheduleSlotForOsis_\(osis, pid/);
