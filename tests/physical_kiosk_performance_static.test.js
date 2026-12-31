@@ -4,7 +4,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 
 const root = path.resolve(__dirname, '..', '..');
-const worker = fs.readFileSync(path.join(root, 'cf-redcake', 'red-cake-77d5', 'src', 'worker.js'), 'utf8');
+const attendanceConfig = fs.readFileSync(path.join(root, 'cf-redcake', 'red-cake-77d5', 'src', 'services', 'attendance-config.js'), 'utf8');
 const scanLog = fs.readFileSync(path.join(root, 'cf-redcake', 'red-cake-77d5', 'src', 'services', 'scan-log.js'), 'utf8');
 const handler = fs.readFileSync(path.join(root, 'cf-redcake', 'red-cake-77d5', 'src', 'routes', 'authoritative-scan-event.js'), 'utf8');
 const classSessionDO = fs.readFileSync(path.join(root, 'cf-redcake', 'red-cake-77d5', 'src', 'durable-objects', 'class-session.js'), 'utf8');
@@ -20,13 +20,13 @@ function between(src, start, end) {
 }
 
 test('attendance config is cached in-isolate and late-minute lookup reuses it', () => {
-  assert.match(worker, /ATT_CFG_CACHE_TTL_MS = 15e3/);
-  const cfg = between(worker, 'async function getAttendanceCfg(env, kv)', '__name(getAttendanceCfg');
-  assert.match(cfg, /ATT_CFG_CACHE\.value/);
-  assert.match(cfg, /now - ATT_CFG_CACHE\.ts < ATT_CFG_CACHE_TTL_MS/);
-  assert.match(cfg, /ATT_CFG_CACHE = \{ ts: now, value \}/);
+  assert.match(attendanceConfig, /ATT_CFG_CACHE_TTL_MS = 15e3/);
+  const cfg = between(attendanceConfig, 'async function getAttendanceCfg(env, kv)', 'async function getLateMinutes');
+  assert.match(cfg, /cache\.value/);
+  assert.match(cfg, /now - cache\.ts < ATT_CFG_CACHE_TTL_MS/);
+  assert.match(cfg, /cache = \{ ts: now, value \}/);
 
-  const late = between(worker, 'async function getLateMinutes(env, kv)', '__name(getLateMinutes');
+  const late = between(attendanceConfig, 'async function getLateMinutes(env, kv)', 'async function handleAttendanceConfigRequest');
   assert.match(late, /await getAttendanceCfg\(env, kv\)/);
   assert.doesNotMatch(late, /kv\.get\(ATT_CFG_KEY/);
 });

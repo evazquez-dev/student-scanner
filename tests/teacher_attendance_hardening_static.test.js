@@ -5,6 +5,7 @@ const path = require('node:path');
 
 const ROOT = path.resolve(__dirname, '..', '..');
 const worker = fs.readFileSync(path.join(ROOT, 'cf-redcake/red-cake-77d5/src/worker.js'), 'utf8');
+const scheduleTiming = fs.readFileSync(path.join(ROOT, 'cf-redcake/red-cake-77d5/src/services/schedule-timing.js'), 'utf8');
 const meetingPreview = fs.readFileSync(path.join(ROOT, 'cf-redcake/red-cake-77d5/src/services/attendance-meeting-preview.js'), 'utf8');
 const cron = fs.readFileSync(path.join(ROOT, 'cf-redcake/red-cake-77d5/src/services/attendance-snapshot-cron.js'), 'utf8');
 const attendance = fs.readFileSync(path.join(ROOT, 'cf-redcake/red-cake-77d5/src/durable-objects/attendance.js'), 'utf8');
@@ -15,7 +16,7 @@ const teacherRead = fs.readFileSync(path.join(ROOT, 'cf-redcake/red-cake-77d5/sr
 const gas = fs.readFileSync(path.join(ROOT, 'Google Apps Script/clasp-projects/ps-meeting-attendance/Code.js'), 'utf8');
 
 test('passing time is modeled as Arrival Window, not two current periods', () => {
-  assert.match(worker, /function teacherAttendancePeriodPhase_/);
+  assert.match(scheduleTiming, /function teacherAttendancePeriodPhase_/);
   assert.match(teacherSubmit, /attendancePhase === "arrival"/);
   assert.match(teacherSubmit, /isCurrentPeriodSubmit = attendancePhase === "active"/);
   assert.match(teacherSubmit, /isArrivalPeriodSubmit = attendancePhase === "arrival"/);
@@ -28,7 +29,7 @@ test('Arrival Window permits positive early evidence but does not start OUT-from
   assert.match(teacherSubmit, /isCurrentPeriodSubmit \|\| isArrivalPeriodSubmit/);
   assert.match(teacherRead, /phase === 'active' || phase === 'past'/);
   assert.match(teacherRead, /defaultOutSinceISO = phase === 'active' || phase === 'past'/);
-  assert.match(worker, /if \(ctx\?\.mode === "transition" && String\(ctx\.next\?\.id \?\? ""\) === id\) return "arrival"/);
+  assert.match(scheduleTiming, /if \(ctx\?\.mode === "transition" && String\(ctx\.next\?\.id \?\? ""\) === id\) return "arrival"/);
   assert.match(teacherSubmit, /arrivalWindow: isArrivalPeriodSubmit/);
   assert.match(attendance, /preserveArrivalObservation/);
 });
