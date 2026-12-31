@@ -190,7 +190,12 @@ studentLocationTest('StudentLocationDO leaves class prompts retryable and applie
   assert.equal(requests.length, 4);
   assert.equal(operations.length, 2);
 
+  const ownerInterval = staffPull.staff_pull_intervals[0];
+  const earlierOwnerInterval = { ...ownerInterval, start_at_iso:scanTime('14:01') };
+  const otherInterval = { ...ownerInterval, by_email:'other@example.test' };
+  const history = Array.from({ length:40 }, () => ({ ...ownerInterval, end_at_iso:scanTime('14:03') }));
   assert.equal((await doPost(obj, '/update', { ...staffPull, osis:'1', date:SCAN_DATE,
+    staff_pull_intervals:[...history, earlierOwnerInterval, ownerInterval, otherInterval],
     source:'staff_pull', updated_at:scanTime('14:06') })).json.applied, true);
   const back = await scan('class-back', scanTime('14:10'), classroom);
   assert.equal(back.json.result.action, 'class_back');
@@ -199,9 +204,55 @@ studentLocationTest('StudentLocationDO leaves class prompts retryable and applie
   assert.equal(saved.zone, 'class');
   assert.equal(saved.loc, '101');
   assert.equal(saved.held_by_email, null);
-  assert.equal(saved.staff_pull_intervals[0].end_at_iso, scanTime('14:10'));
-  assert.equal(saved.staff_pull_intervals[0].release_event_id, 'class-back');
+  assert.deepEqual(saved.staff_pull_intervals, [
+    ...history.slice(-37), earlierOwnerInterval,
+    { ...ownerInterval, end_at_iso:scanTime('14:10'), release_by_email:'system',
+      release_source:'staff_pull_class_scan_auto_release', release_event_id:'class-back' },
+    otherInterval
+  ]);
+  assert.deepEqual(Object.fromEntries(Object.entries(saved).filter(([key]) => key.startsWith('staff_release_late_grace_'))), {
+    staff_release_late_grace_active:true, staff_release_late_grace_date:SCAN_DATE,
+    staff_release_late_grace_at:scanTime('14:10'), staff_release_late_grace_until:scanTime('14:12'),
+    staff_release_late_grace_period:'1', staff_release_late_grace_room:'101', staff_release_late_grace_by_email:'system'
+  });
   assert.equal(saved.daily_first_class_entry_at, scanTime('14:00'));
+});
+
+studentLocationTest('StudentLocationDO gates Staff Pull release on gym and After School scan evidence', async ({ StudentLocationDO }) => {
+  const initial = { ...staffPull, osis:'1', date:SCAN_DATE, zone:'hallway', loc:'hallway',
+    location_evidence_at:scanTime('14:00') };
+  const gym = { mode:'gymoutin', location:'Gym', policy:{ period_id:'2' } };
+  const gymOut = { gym_outin_out_active:true, gym_outin_out_date:SCAN_DATE };
+  const afterSchool = { mode:'after_school_class', location:'101' };
+  const cases = [
+    { fields:gym, state:gymOut, time:'13:59', action:'superseded' },
+    { fields:gym, state:gymOut, time:'14:01', action:'gym_in', source:'gym_class_in' },
+    { fields:gym, time:'14:03', action:'gym_denied' },
+    { fields:{ ...gym, policy:{ ...gym.policy, eligible_now:true } }, time:'14:03', action:'gymoutin_denied_hold' },
+    { fields:gym, state:gymOut, time:'14:02', action:'gym_in', source:'gym_class_in', release:true, gracePeriod:'2' },
+    { fields:afterSchool, time:'14:03', action:'after_school_in', source:'after_school_in', release:true },
+    { fields:afterSchool, state:{ after_school_home_room:'102' }, time:'14:03', action:'after_school_wrong_room',
+      source:'after_school_other_room', release:true },
+  ];
+  for (const { fields, state, time, action, source, release, gracePeriod } of cases) {
+    const { scan, read } = await studentLocationFixture(StudentLocationDO, { seed:{ 's:1':{ ...initial, ...state } } });
+    const at = scanTime(time);
+    const { json:{ result } } = await scan('return', at, fields);
+    assert.equal(result.action, action);
+    assert.equal(result.staff_pull_auto_released, release, `${action} at ${time}`);
+    const saved = await read();
+    if (source) {
+      assert.equal(saved.location_evidence_source, source);
+      assert.equal(saved.location_evidence_at, at);
+    }
+    assert.equal(saved.held_by_email, release ? null : initial.held_by_email);
+    assert.equal(saved.staff_pull_intervals[0].end_at_iso, release ? at : '');
+    if (release) {
+      assert.equal(saved.staff_pull_intervals[0].release_event_id, 'return');
+      assert.equal(saved.staff_release_late_grace_active, Boolean(gracePeriod));
+      assert.equal(saved.staff_release_late_grace_period, gracePeriod || null);
+    }
+  }
 });
 
 studentLocationTest('StudentLocationDO protects dismissal and records a blocked exit as Hallway evidence', async ({ StudentLocationDO }) => {
@@ -1541,14 +1592,19 @@ studentLocationTest('StudentLocationDO manually clears only the current bathroom
 
 studentLocationTest('StudentLocationDO cleanup closes stale Staff Pull without rewinding physical state', async ({ StudentLocationDO }) => {
   const heldDate = '2026-09-02';
+  const heldInterval = { date:heldDate, start_at_iso:`${heldDate}T15:30:00.000Z` };
+  const currentInterval = { date:SCAN_DATE, start_at_iso:scanTime('15:20') };
+  const otherInterval = { date:'2026-09-01', start_at_iso:'2026-09-01T15:30:00.000Z' };
+  const history = Array.from({ length:40 }, () => ({ ...otherInterval, end_at_iso:'2026-09-01T16:00:00.000Z' }));
   const stale = {
     osis:'1', date:SCAN_DATE, zone:'class', loc:'101', location_evidence_at:scanTime('15:30'),
     held_date:heldDate, held_by_email:'staff@example.org', obligation_source:'staff_pull',
-    staff_pull_intervals:[{ date:heldDate, start_at_iso:`${heldDate}T15:30:00.000Z` }]
+    staff_pull_intervals:[...history, heldInterval, otherInterval, currentInterval]
   };
   const current = { ...stale, osis:'2', held_date:SCAN_DATE };
+  const reflection = { ...stale, osis:'3', held_by_role:'reflection_hold' };
   const { obj, read, operations } = await studentLocationFixture(StudentLocationDO, {
-    seed: { 's:1':stale, 's:2':current }
+    seed: { 's:1':stale, 's:2':current, 's:3':reflection }
   });
   const cleanup = () => doPost(obj, '/staff_pull_cleanup', {});
   const response = await cleanup();
@@ -1560,13 +1616,93 @@ studentLocationTest('StudentLocationDO cleanup closes stale Staff Pull without r
   assert.equal(saved.held_by_email, null);
   assert.equal(saved.loc, '101');
   assert.equal(saved.location_evidence_at, stale.location_evidence_at);
-  assert.deepEqual(saved.staff_pull_intervals[0], {
-    ...stale.staff_pull_intervals[0], end_at_iso:CLASS_SESSION_NOW, release_by_email:'system',
-    release_source:'staff_pull_stale_recovery', recovery_reason:'day_rollover', recovered_at_iso:CLASS_SESSION_NOW
-  });
+  assert.deepEqual(saved.staff_pull_intervals, [
+    ...history.slice(-37),
+    { ...heldInterval, end_at_iso:CLASS_SESSION_NOW, release_by_email:'system',
+      release_source:'staff_pull_stale_recovery', recovery_reason:'day_rollover', recovered_at_iso:CLASS_SESSION_NOW },
+    otherInterval, currentInterval
+  ]);
   assert.deepEqual(await read('2'), current);
+  assert.deepEqual(await read('3'), reflection);
   assert.deepEqual((await cleanup()).json, { ok:true, date:SCAN_DATE, recovered_count:0, recovered:[] });
   assert.equal(operations.length, 1);
+});
+
+studentLocationTest('scheduled Staff Pull cleanup logs each recovery before its audit and counts failed enqueues', async ({ default:worker, StudentLocationDO }, t) => {
+  const heldDate = '2026-09-02';
+  const heldSince = `${heldDate}T15:30:00.000Z`;
+  const held = { ...staffPull, held_date:heldDate, held_by_since:heldSince,
+    staff_pull_intervals:[{ date:heldDate, start_at_iso:heldSince, by_email:staffPull.held_by_email }] };
+  const { obj, read, operations } = await studentLocationFixture(StudentLocationDO, {
+    seed:{ 's:1':{ ...held, osis:'1' }, 's:2':{ ...held, osis:'2' }, 's:3':{ ...held, osis:'3' } }
+  });
+  const effects = [];
+  const pending = [];
+  const consoleLog = t.mock.method(console, 'log', () => {});
+  const externalFetch = t.mock.method(globalThis, 'fetch', async () => {
+    throw new Error('Unexpected external fetch in scheduled cleanup fixture');
+  });
+  const env = {
+    ROSTER:{
+      async get(key) { return key === 'system:mode:v1' ? JSON.stringify({ mode:'live' }) : null; },
+      async put(key, value) { effects.push(['audit', key, JSON.parse(value)]); }
+    },
+    STUDENT_LOC:{
+      idFromName:name => name,
+      get(name) {
+        assert.equal(name, 'GLOBAL');
+        return { async fetch(url, init) {
+          const req = new Request(url, init);
+          assert.equal(new URL(req.url).pathname, '/staff_pull_cleanup');
+          effects.push(['cleanup', await req.clone().json()]);
+          return obj.fetch(req);
+        } };
+      }
+    },
+    LOG_BUFFER:{
+      idFromName:name => name,
+      get(name) {
+        assert.equal(name, `LOG:${SCAN_DATE}`);
+        return { async fetch(url, init) {
+          assert.equal(new URL(url).pathname, '/enqueue');
+          const row = JSON.parse(init.body);
+          effects.push(['log', row]);
+          return row.code === '2' ? Response.json({ ok:false }, { status:503 }) : Response.json({ ok:true });
+        } };
+      }
+    }
+  };
+  await worker.scheduled({ cron:'*/10 * * * *' }, env, { waitUntil(promise) { pending.push(promise); } });
+  await Promise.all(pending);
+  assert.equal(externalFetch.mock.callCount(), 0);
+
+  const reason = 'day_rollover_guard';
+  assert.deepEqual(effects.map(([type]) => type), ['cleanup', 'log', 'audit', 'log', 'audit', 'log', 'audit']);
+  assert.deepEqual(effects[0][1], { date:SCAN_DATE, whenISO:CLASS_SESSION_NOW, reason });
+  for (const [index, osis] of ['1', '2', '3'].entries()) {
+    const [, row] = effects[1 + index * 2];
+    const [, key, audit] = effects[2 + index * 2];
+    const { resolved, ...logRow } = row;
+    assert.deepEqual(logRow, {
+      whenISO:CLASS_SESSION_NOW, code:osis, source:'staff_pull_stale_recovery', location:'social_worker',
+      allowed:'stale_hold_recovered', period_id:'', device_id:'staff_pull:system',
+      log_id:`staff_pull_stale_recovery|${heldDate}|${osis}|${held.held_by_email}`,
+      practice:false, practice_day:''
+    });
+    const resolution = JSON.parse(resolved);
+    assert.equal(resolution.recovery_reason, reason);
+    assert.equal(resolution.recovered_held_date, heldDate);
+    assert.match(key, /^audit:/);
+    assert.deepEqual(audit, {
+      ts:CLASS_SESSION_NOW, who:'system', action:'staff_pull_stale_recovery', practice:false,
+      payload:{ osis, held_date:heldDate, held_by_email:held.held_by_email, held_by_since:heldSince,
+        recovered_at_iso:CLASS_SESSION_NOW, recovery_reason:reason, interval_recovered:true, scan_log_ok:osis !== '2' }
+    });
+    assert.equal((await read(osis)).held_by_email, null);
+  }
+  assert.equal(operations.length, 3);
+  assert.deepEqual(consoleLog.mock.calls.find(call => call.arguments[0] === '[staff_pull_stale_cleanup]')?.arguments[1],
+    { ok:true, date:SCAN_DATE, recovered_count:3, logged:2, log_failures:1 });
 });
 
 studentLocationTest('StudentLocationDO daily free Phone Pass list is replaced and read by NYC date', async ({ StudentLocationDO }, t) => {
