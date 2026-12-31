@@ -10,6 +10,7 @@ const liveLocationUpdate = fs.readFileSync(path.join(ROOT, 'cf-redcake/red-cake-
 const studentLocation = fs.readFileSync(path.join(ROOT, 'cf-redcake/red-cake-77d5/src/durable-objects/student-location.js'), 'utf8');
 const scanEvent = fs.readFileSync(path.join(ROOT, 'cf-redcake/red-cake-77d5/src/durable-objects/student-location-scan-event.js'), 'utf8');
 const classSessionDO = fs.readFileSync(path.join(ROOT, 'cf-redcake/red-cake-77d5/src/durable-objects/class-session.js'), 'utf8');
+const classSessionClient = fs.readFileSync(path.join(ROOT, 'cf-redcake/red-cake-77d5/src/services/class-session-client.js'), 'utf8');
 const attendance = fs.readFileSync(path.join(ROOT, 'cf-redcake/red-cake-77d5/src/durable-objects/attendance.js'), 'utf8');
 const studentLocationPhonePass = fs.readFileSync(path.join(ROOT, 'cf-redcake/red-cake-77d5/src/durable-objects/student-location-phone-pass.js'), 'utf8');
 const staffPull = fs.readFileSync(path.join(ROOT, 'cf-redcake/red-cake-77d5/src/durable-objects/student-location-staff-pull.js'), 'utf8');
@@ -102,8 +103,8 @@ test('ClassSession toggle rule is enforced in the Durable Object and stale toggl
 });
 
 test('effective OUT-from-bell state is computed on the server and consumed by Teacher Attendance', () => {
-  assert.match(worker, /function effectiveClassSessionOut_/);
-  assert.match(worker, /source: "derived_period_start"/);
+  assert.match(classSessionClient, /function effectiveClassSessionOut_/);
+  assert.match(classSessionClient, /source: "derived_period_start"/);
   assert.match(teacherClassSession, /data\.effective_default_out = effectiveClassSessionOut_/);
   assert.match(teacherClassSession, /data\.effective_out_by_osis\[osis\] = effectiveClassSessionOut_/);
   assert.match(teacher, /LAST_SESSION_STATE\?\.effective_out_by_osis\?\.\[key\]/);

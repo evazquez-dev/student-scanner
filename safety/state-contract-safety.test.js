@@ -8,6 +8,7 @@ const scanHandler = fs.readFileSync(path.join(ROOT, 'cf-redcake/red-cake-77d5/sr
 const studentLocation = fs.readFileSync(path.join(ROOT, 'cf-redcake/red-cake-77d5/src/durable-objects/student-location.js'), 'utf8');
 const scanEvent = fs.readFileSync(path.join(ROOT, 'cf-redcake/red-cake-77d5/src/durable-objects/student-location-scan-event.js'), 'utf8');
 const classSessionDO = fs.readFileSync(path.join(ROOT, 'cf-redcake/red-cake-77d5/src/durable-objects/class-session.js'), 'utf8');
+const classSessionClient = fs.readFileSync(path.join(ROOT, 'cf-redcake/red-cake-77d5/src/services/class-session-client.js'), 'utf8');
 const staffPull = fs.readFileSync(path.join(ROOT, 'cf-redcake/red-cake-77d5/src/durable-objects/student-location-staff-pull.js'), 'utf8');
 const teacherClassSession = fs.readFileSync(path.join(ROOT, 'cf-redcake/red-cake-77d5/src/routes/teacher-class-session.js'), 'utf8');
 const afterSchoolRoomAttendance = fs.readFileSync(path.join(ROOT, 'cf-redcake/red-cake-77d5/src/routes/after-school-room-attendance.js'), 'utf8');
@@ -85,8 +86,8 @@ test('SAFETY: ClassSession toggle enforces first-in inside the Durable Object', 
 });
 
 test('SAFETY: effective OUT-from-bell semantics are server-owned', () => {
-  assert.match(worker, /function effectiveClassSessionOut_/);
-  assert.match(worker, /source: "derived_period_start"/);
+  assert.match(classSessionClient, /function effectiveClassSessionOut_/);
+  assert.match(classSessionClient, /source: "derived_period_start"/);
   assert.match(teacherClassSession, /data\.effective_out_by_osis/);
   assert.match(teacher, /LAST_SESSION_STATE\?\.effective_out_by_osis/);
   assert.match(teacher, /LAST_SESSION_STATE\?\.effective_default_out/);

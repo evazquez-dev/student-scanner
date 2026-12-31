@@ -12,6 +12,7 @@ const transitions = read('cf-redcake/red-cake-77d5/src/services/scheduled-locati
 const meetingPreview = read('cf-redcake/red-cake-77d5/src/services/attendance-meeting-preview.js');
 const studentLocation = read('cf-redcake/red-cake-77d5/src/durable-objects/student-location.js');
 const classSessionDO = read('cf-redcake/red-cake-77d5/src/durable-objects/class-session.js');
+const classSessionClient = read('cf-redcake/red-cake-77d5/src/services/class-session-client.js');
 const staffPullDO = read('cf-redcake/red-cake-77d5/src/durable-objects/student-location-staff-pull.js');
 const reflectionHoldDO = read('cf-redcake/red-cake-77d5/src/durable-objects/student-location-reflection-hold.js');
 const staffPullRoute = read('cf-redcake/red-cake-77d5/src/routes/staff-pull.js');
@@ -88,7 +89,7 @@ test('Arrival Window Staff Pull never mutates OUT before the bell but derives OU
   assert.match(endpoint, /clippedStartISO/);
   assert.match(endpoint, /rec\.staffPullIntervals\.splice\(openIndex, 1\)/);
 
-  const effective = between(worker, 'function effectiveClassSessionOut_', '__name(effectiveClassSessionOut_');
+  const effective = between(classSessionClient, 'function effectiveClassSessionOut_', 'export function createClassSessionClient');
   const modular = between(teacherRead, 'function effectiveClassSessionOut(', 'export async function loadTeacherAttendanceModeInfo');
   for (const block of [effective, modular]) {
     assert.match(block, /staffPullIntervals/);
@@ -135,7 +136,7 @@ test('Staff Pull UI separates physical evidence freshness from obligation owners
 
 
 test('newer expected-room physical evidence outranks an otherwise open Staff Pull in effective ClassSession', () => {
-  const effective = between(worker, 'function effectiveClassSessionOut_', '__name(effectiveClassSessionOut_');
+  const effective = between(classSessionClient, 'function effectiveClassSessionOut_', 'export function createClassSessionClient');
   const modular = between(teacherRead, 'function effectiveClassSessionOut(', 'export async function loadTeacherAttendanceModeInfo');
   for (const block of [effective, modular]) {
     assert.match(block, /lastExpectedPhysicalEvidenceISO/);

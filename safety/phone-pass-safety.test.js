@@ -9,6 +9,7 @@ const route = fs.readFileSync(path.join(ROOT, 'cf-redcake/red-cake-77d5/src/rout
 const service = fs.readFileSync(path.join(ROOT, 'cf-redcake/red-cake-77d5/src/services/phone-pass.js'), 'utf8');
 const worker = fs.readFileSync(path.join(ROOT, 'cf-redcake/red-cake-77d5/src/worker.js'), 'utf8');
 const classSessionDO = fs.readFileSync(path.join(ROOT, 'cf-redcake/red-cake-77d5/src/durable-objects/class-session.js'), 'utf8');
+const classSessionClient = fs.readFileSync(path.join(ROOT, 'cf-redcake/red-cake-77d5/src/services/class-session-client.js'), 'utf8');
 const studentLocationPhonePass = fs.readFileSync(path.join(ROOT, 'cf-redcake/red-cake-77d5/src/durable-objects/student-location-phone-pass.js'), 'utf8');
 const hallwayState = fs.readFileSync(path.join(ROOT, 'cf-redcake/red-cake-77d5/src/routes/hallway-state.js'), 'utf8');
 const earlyDismissalRoute = fs.readFileSync(path.join(ROOT, 'cf-redcake/red-cake-77d5/src/routes/early-dismissal.js'), 'utf8');
@@ -110,7 +111,7 @@ test('Phone Pass Arrival Window and physical classroom return are ClassSession-o
   assert.match(service, /https:\/\/do\/phone_pass_event/);
   assert.match(service, /phase: sched\.mode === 'transition' \? 'transition' : 'active'/);
   assert.match(classSessionDO, /phonePassIntervals/);
-  assert.match(worker, /source: "phone_pass_interval"/);
+  assert.match(classSessionClient, /source: "phone_pass_interval"/);
   assert.match(classSessionDO, /for \(const intervals of \[rec\.staffPullIntervals, rec\.phonePassIntervals\]\)/);
 });
 

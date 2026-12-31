@@ -8,6 +8,7 @@ const worker = fs.readFileSync(path.join(root, 'cf-redcake', 'red-cake-77d5', 's
 const scanLog = fs.readFileSync(path.join(root, 'cf-redcake', 'red-cake-77d5', 'src', 'services', 'scan-log.js'), 'utf8');
 const handler = fs.readFileSync(path.join(root, 'cf-redcake', 'red-cake-77d5', 'src', 'routes', 'authoritative-scan-event.js'), 'utf8');
 const classSessionDO = fs.readFileSync(path.join(root, 'cf-redcake', 'red-cake-77d5', 'src', 'durable-objects', 'class-session.js'), 'utf8');
+const classSessionClient = fs.readFileSync(path.join(root, 'cf-redcake', 'red-cake-77d5', 'src', 'services', 'class-session-client.js'), 'utf8');
 const html = fs.readFileSync(path.join(root, 'student-scanner', 'index.html'), 'utf8');
 
 function between(src, start, end) {
@@ -93,7 +94,7 @@ test('Worker and kiosk expose performance timings without adding a per-scan tele
 
 
 test('non-class physical projection uses one ClassSession physical_evidence call instead of read then set', () => {
-  const projection = between(worker, 'async function projectClassSessionFromScanEvidence_', '__name(projectClassSessionFromScanEvidence_');
+  const projection = between(classSessionClient, 'async function projectClassSessionFromScanEvidence_', 'return {\n    classSessionDOFor,');
   assert.match(projection, /classSessionApplyPhysicalEvidence_/);
   assert.doesNotMatch(projection, /classSessionGetRecord_/);
   assert.doesNotMatch(projection, /classSessionMarkFirstIn/);
