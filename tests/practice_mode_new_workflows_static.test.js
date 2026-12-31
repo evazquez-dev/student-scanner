@@ -4,6 +4,7 @@ const path = require('node:path');
 
 const root = path.resolve(__dirname, '..', '..');
 const worker = fs.readFileSync(path.join(root, 'cf-redcake/red-cake-77d5/src/worker.js'), 'utf8');
+const studentLocationRuntime = fs.readFileSync(path.join(root, 'cf-redcake/red-cake-77d5/src/services/student-location-runtime.js'), 'utf8');
 const practiceMode = fs.readFileSync(path.join(root, 'cf-redcake/red-cake-77d5/src/services/practice-mode.js'), 'utf8');
 const scanLog = fs.readFileSync(path.join(root, 'cf-redcake/red-cake-77d5/src/services/scan-log.js'), 'utf8');
 const classSessionDO = fs.readFileSync(path.join(root, 'cf-redcake/red-cake-77d5/src/durable-objects/class-session.js'), 'utf8');
@@ -25,9 +26,9 @@ const reflectionHoldDO = fs.readFileSync(path.join(root, 'cf-redcake/red-cake-77
 // depend on these helpers, so this is the central isolation boundary.
 assert.match(practiceMode, /function operationalDoName_\(env, liveName, date = ""\)/);
 assert.match(practiceMode, /function operationalKvKey_\(env, liveKey, date = ""\)/);
-assert.match(worker, /async function sendLocationToDO\(env, state\)/);
-assert.match(worker, /env\.STUDENT_LOC\.idFromName\(operationalDoName_\(env, "GLOBAL"\)\)/);
-assert.match(worker, /async function _getLiveLocationsFromDO\(env\)/);
+assert.match(studentLocationRuntime, /async function sendLocationToDO\(env, state\)/);
+assert.match(studentLocationRuntime, /env\.STUDENT_LOC\.idFromName\(operationalDoName_\(env, "GLOBAL"\)\)/);
+assert.match(studentLocationRuntime, /async function _getLiveLocationsFromDO\(env\)/);
 assert.match(scanLog, /async function enqueueLogRow\(env, ctx, row\)/);
 assert.match(scanLog, /env\.LOG_BUFFER\.idFromName\(operationalDoName_\(env, `LOG:\$\{dateKey\}`, dateKey\)\)/);
 

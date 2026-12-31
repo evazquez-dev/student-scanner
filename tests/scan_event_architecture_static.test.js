@@ -6,6 +6,7 @@ const path = require('node:path');
 const root = path.resolve(__dirname, '..', '..');
 const html = fs.readFileSync(path.join(root, 'student-scanner', 'index.html'), 'utf8');
 const worker = fs.readFileSync(path.join(root, 'cf-redcake', 'red-cake-77d5', 'src', 'worker.js'), 'utf8');
+const scannerRequest = fs.readFileSync(path.join(root, 'cf-redcake', 'red-cake-77d5', 'src', 'routes', 'scanner-request.js'), 'utf8');
 const physicalSchedule = fs.readFileSync(path.join(root, 'cf-redcake', 'red-cake-77d5', 'src', 'services', 'physical-schedule.js'), 'utf8');
 const handler = fs.readFileSync(path.join(root, 'cf-redcake', 'red-cake-77d5', 'src', 'routes', 'authoritative-scan-event.js'), 'utf8');
 const studentLocation = fs.readFileSync(path.join(root, 'cf-redcake', 'red-cake-77d5', 'src', 'durable-objects', 'student-location.js'), 'utf8');
@@ -53,7 +54,8 @@ test('accepted scans use a non-expiring IndexedDB journal before any network wor
 });
 
 test('Worker is authoritative for scan interpretation and protects stale/duplicate state transitions', () => {
-  const route = between(worker, 'if (action === "scan_event")', 'if (action === "log")');
+  assert.match(worker, /return handleScannerRequest\(req, env, ctx, scannerRequestDeps\);/);
+  const route = between(scannerRequest, 'if (action === "scan_event")', 'if (action === "log")');
   assert.match(route, /await handleAuthoritativeScanEvent_\(req, env, ctx, params, authoritativeScanEventDeps\)/);
   const dispatch = between(studentLocation, 'if (path === "/scan_event")', 'if (path === "/staff_pull_cleanup")');
   assert.match(dispatch, /if \(req\.method !== "POST"\).*status: 405/);
@@ -178,5 +180,5 @@ test('kiosk detects device clock skew, corrects canonical event time, and report
   assert.match(handler, /deviceWhenISO/);
   assert.match(handler, /clockOffsetMsRaw/);
   assert.match(handler, /scan_device_when_iso/);
-  assert.match(worker, /server_time_iso:/);
+  assert.match(scannerRequest, /server_time_iso:/);
 });

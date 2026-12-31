@@ -4,6 +4,8 @@ const fs = require('node:fs');
 const path = require('node:path');
 const ROOT = path.resolve(__dirname, '..', '..');
 const worker = fs.readFileSync(path.join(ROOT, 'cf-redcake/red-cake-77d5/src/worker.js'), 'utf8');
+const locationCatalog = fs.readFileSync(path.join(ROOT, 'cf-redcake/red-cake-77d5/src/services/location-catalog-store.js'), 'utf8');
+const studentLocationRuntime = fs.readFileSync(path.join(ROOT, 'cf-redcake/red-cake-77d5/src/services/student-location-runtime.js'), 'utf8');
 const scanHandler = fs.readFileSync(path.join(ROOT, 'cf-redcake/red-cake-77d5/src/routes/authoritative-scan-event.js'), 'utf8');
 const legacyScanLog = fs.readFileSync(path.join(ROOT, 'cf-redcake/red-cake-77d5/src/routes/legacy-scan-log.js'), 'utf8');
 const liveLocationUpdate = fs.readFileSync(path.join(ROOT, 'cf-redcake/red-cake-77d5/src/services/live-location-update.js'), 'utf8');
@@ -54,8 +56,8 @@ test('Holds do not disable teacher physical observations', () => {
 });
 
 test('authoritative scanner projection has explicit no-op/test, rear entrance, lunch-denied hallway and bathroom self-heal contracts', () => {
-  assert.match(worker, /function scanEventIsCampusEntrance_/);
-  assert.match(worker, /rear entrance|rear_entrance/i);
+  assert.match(locationCatalog, /function scanEventIsCampusEntrance_/);
+  assert.match(locationCatalog, /rear entrance|rear_entrance/i);
   assert.match(scanHandler, /unconfigured_scan/);
   assert.match(scanHandler, /SCANNER NOT CONFIGURED/);
   assert.match(scanHandler, /test_scan/);
@@ -83,11 +85,11 @@ test('Teacher Late preserves earlier real late scan evidence while teacher-only 
 
 
 test('LiveLocation has one chronological physical-evidence clock across scanners and staff observations', () => {
-  assert.match(worker, /function locationEvidenceTimestamp_/);
-  assert.match(worker, /location_evidence_at/);
-  assert.match(worker, /location_evidence_source/);
+  assert.match(studentLocationRuntime, /function locationEvidenceTimestamp_/);
+  assert.match(studentLocationRuntime, /location_evidence_at/);
+  assert.match(studentLocationRuntime, /location_evidence_source/);
   assert.match(studentLocation, /superseded_by_at: currentEvidenceAt/);
-  assert.match(worker, /conservative migration barrier/);
+  assert.match(studentLocationRuntime, /conservative migration barrier/);
 });
 
 test('Teacher Attendance keeps attendance scan time separate from ClassSession observation time', () => {

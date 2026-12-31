@@ -323,6 +323,7 @@ test('SAFETY: Practice mode fails closed and Attendance Diagnostics cannot read 
 test('SAFETY: force-live helper stays restricted to approved Visitor/control-plane/live-only delivery contexts', () => {
   const worker = read(WORKER_REL);
   const index = read(INDEX_REL);
+  const studentLocationRuntime = read('cf-redcake/red-cake-77d5/src/services/student-location-runtime.js');
   const practiceMode = read('cf-redcake/red-cake-77d5/src/services/practice-mode.js');
   const calls = /\bliveModeEnv_\s*\(/g;
   const workerOccurrences = [...worker.matchAll(calls)];
@@ -360,7 +361,7 @@ test('SAFETY: force-live helper stays restricted to approved Visitor/control-pla
   assert.match(index, /if \(path\.startsWith\('\/admin\/visitor\/'\) && req\.method !== 'OPTIONS'\) \{[^}]*return handleVisitorAdminRoute_\(req, liveModeEnv_\(prepared\.env\), ctx, path\);\s*\}/);
   assert.match(practiceMode, /function operationalDoName_\(env, liveName, date = ""\)/);
   assert.match(practiceMode, /function operationalKvKey_\(env, liveKey, date = ""\)/);
-  assert.match(worker, /env\.STUDENT_LOC\.idFromName\(operationalDoName_\(env, "GLOBAL"\)\)/);
+  assert.match(studentLocationRuntime, /env\.STUDENT_LOC\.idFromName\(operationalDoName_\(env, "GLOBAL"\)\)/);
 });
 
 test('SAFETY: external operational side effects remain suppressed in Practice Mode', () => {

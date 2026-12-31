@@ -4,6 +4,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const ROOT = path.resolve(__dirname, '..', '..');
 const worker = fs.readFileSync(path.join(ROOT, 'cf-redcake/red-cake-77d5/src/worker.js'), 'utf8');
+const studentLocationRuntime = fs.readFileSync(path.join(ROOT, 'cf-redcake/red-cake-77d5/src/services/student-location-runtime.js'), 'utf8');
 const scanHandler = fs.readFileSync(path.join(ROOT, 'cf-redcake/red-cake-77d5/src/routes/authoritative-scan-event.js'), 'utf8');
 const studentLocation = fs.readFileSync(path.join(ROOT, 'cf-redcake/red-cake-77d5/src/durable-objects/student-location.js'), 'utf8');
 const scanEvent = fs.readFileSync(path.join(ROOT, 'cf-redcake/red-cake-77d5/src/durable-objects/student-location-scan-event.js'), 'utf8');
@@ -68,8 +69,8 @@ test('SAFETY: phone workflow separates sent-to-pickup from physical handoff', ()
 
 
 test('SAFETY: LiveLocation uses a dedicated physical-evidence clock and rejects stale direct writers', () => {
-  assert.match(worker, /function locationEvidenceTimestamp_/);
-  assert.match(worker, /location_evidence_at/);
+  assert.match(studentLocationRuntime, /function locationEvidenceTimestamp_/);
+  assert.match(studentLocationRuntime, /location_evidence_at/);
   assert.match(studentLocation, /superseded_by_at: currentEvidenceAt/);
   assert.match(studentLocation, /locationUpdateCarriesEvidence_/);
 });
