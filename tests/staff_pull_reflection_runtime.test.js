@@ -395,6 +395,7 @@ test('Release repair may convert Late evidence created after Staff Pull began', 
   assert.equal(saved.overrideLetter, 'EL');
   assert.equal(saved.scanCodeLetter, 'EL');
   assert.equal(saved.firstISO, '2026-09-02T15:12:00.000Z');
+  assert.equal(saved.lastISO, '2026-09-02T15:12:00.000Z');
 });
 
 

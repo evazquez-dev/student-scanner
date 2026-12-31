@@ -5,6 +5,8 @@ const path = require('node:path');
 
 const ROOT = path.resolve(__dirname, '..', '..');
 const worker = fs.readFileSync(path.join(ROOT, 'cf-redcake/red-cake-77d5/src/worker.js'), 'utf8');
+const attendanceCodePolicy = fs.readFileSync(path.join(ROOT, 'cf-redcake/red-cake-77d5/src/services/attendance-code-policy.js'), 'utf8');
+const attendanceDOClient = fs.readFileSync(path.join(ROOT, 'cf-redcake/red-cake-77d5/src/services/attendance-do-client.js'), 'utf8');
 const transitions = fs.readFileSync(path.join(ROOT, 'cf-redcake/red-cake-77d5/src/services/scheduled-location-transitions.js'), 'utf8');
 const classSessionDO = fs.readFileSync(path.join(ROOT, 'cf-redcake/red-cake-77d5/src/durable-objects/class-session.js'), 'utf8');
 const staffPull = fs.readFileSync(path.join(ROOT, 'cf-redcake/red-cake-77d5/src/durable-objects/student-location-staff-pull.js'), 'utf8');
@@ -30,9 +32,9 @@ test('SAFETY: passing-time Staff Pull cannot mark the upcoming class OUT before 
 });
 
 test('SAFETY: release grace expires and cannot erase a tardy that predates Staff Pull', () => {
-  assert.match(worker, /atMs > untilMs/);
-  assert.match(worker, /late_predates_staff_pull/);
-  assert.match(worker, /lateEvidenceMs < pullStartMs - 2e3/);
+  assert.match(attendanceCodePolicy, /atMs > untilMs/);
+  assert.match(attendanceDOClient, /late_predates_staff_pull/);
+  assert.match(attendanceDOClient, /lateEvidenceMs < pullStartMs - 2e3/);
 });
 
 test('SAFETY: Reflection Hold state failures cannot be reported as successful mutations', () => {

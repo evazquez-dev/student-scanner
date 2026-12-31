@@ -7,6 +7,8 @@ const ROOT = path.resolve(__dirname, '..', '..');
 const read = (rel) => fs.readFileSync(path.join(ROOT, rel), 'utf8');
 
 const worker = read('cf-redcake/red-cake-77d5/src/worker.js');
+const attendanceCodePolicy = read('cf-redcake/red-cake-77d5/src/services/attendance-code-policy.js');
+const attendanceDOClient = read('cf-redcake/red-cake-77d5/src/services/attendance-do-client.js');
 const physicalSchedule = read('cf-redcake/red-cake-77d5/src/services/physical-schedule.js');
 const transitions = read('cf-redcake/red-cake-77d5/src/services/scheduled-location-transitions.js');
 const meetingPreview = read('cf-redcake/red-cake-77d5/src/services/attendance-meeting-preview.js');
@@ -64,14 +66,15 @@ test('Staff Pull schedule context uses authoritative dynamic Supervised Lunch ro
 });
 
 test('Staff Pull release grace is time-bounded and cannot repair a tardy from before the pull', () => {
-  const grace = between(worker, 'function staffReleaseGraceMatchesClass_', '__name(staffReleaseGraceMatchesClass_');
+  const grace = between(attendanceCodePolicy, 'function staffReleaseGraceMatchesClass_', 'return { staffReleaseGraceApplies_, staffReleaseGraceMatchesClass_ }');
   assert.match(grace, /staff_release_late_grace_until/);
   assert.match(grace, /atMs > untilMs/);
 
-  const repair = between(worker, 'async function maybeExcuseLateAfterStaffRelease_', '__name(maybeExcuseLateAfterStaffRelease_');
+  const repair = between(attendanceDOClient, 'async function maybeExcuseLateAfterStaffRelease_', 'async function resolveSubmittedAttendanceCode_');
   assert.match(repair, /pullStartISO/);
   assert.match(repair, /late_predates_staff_pull/);
   assert.match(repair, /lateEvidenceMs < pullStartMs - 2e3/);
+  assert.match(repair, /preserveScan: true/);
 });
 
 test('Staff Pull history persists after release and uses configured cutoff for full-period evidence', () => {
