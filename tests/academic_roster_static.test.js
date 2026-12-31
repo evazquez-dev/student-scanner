@@ -57,8 +57,8 @@ test('dedicated GAS academic push already targets modular endpoint without GAS c
 });
 
 test('schedule bundle remains an explicit legacy bridge for its optional academic payload', () => {
-  assert.ok(worker.includes('path === "/admin/push_schedule_bundle"'));
-  assert.match(worker, /return await handlePushScheduleBundle\(req, env, who, scheduleAdminRouteDeps\)/);
+  assert.match(worker, /handleScheduleAdminRequest\(path, req, env, scheduleAdminRouteDeps\)/);
+  assert.match(scheduleAdmin, /if \(path === "\/admin\/push_schedule_bundle"\) \{[\s\S]*?return await handlePushScheduleBundle\(req, env, who, deps\)/);
   assert.match(scheduleAdmin, /payload\.academic_roster_source/);
   assert.match(readme, /push_schedule_bundle/);
   assert.match(readme, /legacy bridge/i);
