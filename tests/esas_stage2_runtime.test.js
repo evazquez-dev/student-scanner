@@ -3,6 +3,11 @@ const assert = require('node:assert/strict');
 const path = require('node:path');
 const { pathToFileURL } = require('node:url');
 
+test.before(() => {
+  // Keep the fixture inside its active New York class period.
+  test.mock.timers.enable({ apis: ['Date'], now: Date.parse('2026-12-30T15:00:00Z') });
+});
+
 const ROOT = path.resolve(__dirname, '..', '..');
 const routeUrl = pathToFileURL(path.join(ROOT, 'cf-redcake/red-cake-77d5/src/routes/esas.js')).href;
 const doUrl = pathToFileURL(path.join(ROOT, 'cf-redcake/red-cake-77d5/src/durable-objects/esas.js')).href;

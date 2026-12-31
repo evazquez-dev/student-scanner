@@ -10,7 +10,7 @@ async function loadWorkerFresh(){
   return import(workerUrl + `?physical_kiosk_routing=${Date.now()}_${Math.random()}`);
 }
 
-function envFixture(records = []){
+function envFixture(records = [], reads = []){
   const bell = {
     tz:'America/New_York',
     periods:[
@@ -42,6 +42,7 @@ function envFixture(records = []){
     LATE_MINUTES:'8',
     ROSTER:{
       async get(key, type){
+        reads.push(key);
         const value = values.get(String(key));
         if (value == null) return null;
         const wantsJson = type === 'json' || type?.type === 'json';
@@ -106,6 +107,58 @@ test('kiosk preserves the configured late threshold and the After School respons
     late_min: 8,
     after_school_end_min: 16 * 60 + 30
   });
+});
+
+test('warm lunch routing reuses the same date and mode, then reloads on either change', async t => {
+  const { kioskAccessForOsis } = await loadWorkerFresh();
+  t.mock.timers.enable({ apis: ['Date'], now: Date.parse('2026-09-02T16:05:00Z') });
+  const first = '2026-09-02';
+  const next = '2026-09-03';
+  const liveFirst = 'supervised_lunch_v1:' + first;
+  const liveNext = 'supervised_lunch_v1:' + next;
+  const practiceNext = 'practice:v1:' + next + ':' + liveNext;
+  const reads = [];
+  const alternate = {
+    teacher_email: ' Teacher@example.org ', period_local: ' lch1 ',
+    roomLabel: 'RM 406', osis_list: ['1001', ' 1001 '],
+  };
+  const cfg = { late_min: 8, webapp_schedule_mode: 'special' };
+  const env = envFixture([
+    [liveNext, []],
+    [practiceNext, [{ ...alternate, roomLabel: 'RM 404' }, alternate]],
+    ['att_cfg_v1', cfg],
+    ['student_classes_v1', {
+      classes: { 1001: { LCH1: 'Caf' } },
+      courses: { 1001: { LCH1: 'Lunch' } },
+      lunch_dual: { 1001: { LCH1: {
+        original_room: 'Lunch', original_label: 'Lunch (Caf)',
+        special_room: 'RM 300', special_label: 'Scheduled Lunch (300)',
+      } } },
+    }],
+  ], reads);
+  const practice = { ...env, __SYSTEM_MODE: { mode: 'practice', practice_day: next } };
+  const check = async (scope, date, room, course, supervisedLunch, minutes = 12 * 60 + 5) => {
+    const result = await kioskAccessForOsis(scope, '1001', room, 30, minutes, date);
+    assert.deepEqual(
+      [result.periodLocal, result.allowed, result.shouldRoom, result.course, result.supervisedLunch, result.attendance],
+      ['LCH1', true, room, course, supervisedLunch, 'Present']
+    );
+  };
+
+  await check(env, first, '405', 'Supervised Lunch (405)', true);
+  await check(env, first, '405', 'Supervised Lunch (405)', true, 11 * 60 + 55);
+  await check(env, next, '300', 'Scheduled Lunch (300)', false);
+  await check(practice, next, '406', 'Supervised Lunch (406)', true);
+  await check(practice, next, '406', 'Supervised Lunch (406)', true, 11 * 60 + 55);
+  assert.equal((await kioskAccessForOsis(practice, '1001', '300', 30, 11 * 60 + 55, next)).allowed, false);
+
+  cfg.webapp_schedule_mode = 'original';
+  t.mock.timers.tick(15_001);
+  await check(env, next, 'Caf', 'Lunch (Caf)', false);
+  await check(env, first, '405', 'Supervised Lunch (405)', true);
+  assert.deepEqual(reads.filter(key => key.includes('supervised_lunch_v1:')), [
+    liveFirst, liveNext, practiceNext, liveNext, liveFirst,
+  ]);
 });
 
 test('scanner lookup, authoritative scan, and student dashboard use physical routing through src/index.js', async t => {
