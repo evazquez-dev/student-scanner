@@ -9,6 +9,7 @@ const classSessionDO = fs.readFileSync(path.join(root, 'cf-redcake/red-cake-77d5
 const staffPullDO = fs.readFileSync(path.join(root, 'cf-redcake/red-cake-77d5/src/durable-objects/student-location-staff-pull.js'), 'utf8');
 const afterSchoolRoomAttendance = fs.readFileSync(path.join(root, 'cf-redcake/red-cake-77d5/src/routes/after-school-room-attendance.js'), 'utf8');
 const index = fs.readFileSync(path.join(root, 'cf-redcake/red-cake-77d5/src/index.js'), 'utf8');
+const teacherTraces = fs.readFileSync(path.join(root, 'cf-redcake/red-cake-77d5/src/services/teacher-attendance-traces.js'), 'utf8');
 const diagnostics = fs.readFileSync(path.join(root, 'cf-redcake/red-cake-77d5/src/routes/attendance-diagnostics.js'), 'utf8');
 const incidents = fs.readFileSync(path.join(root, 'cf-redcake/red-cake-77d5/src/routes/incidents.js'), 'utf8');
 const dow = fs.readFileSync(path.join(root, 'cf-redcake/red-cake-77d5/src/services/dreamer-of-week.js'), 'utf8');
@@ -81,10 +82,9 @@ assert.match(phonePassRoute, /!modeInfo\?\.practice/);
 // Operational notifications are simulated in Practice Mode rather than sent.
 assert.match(incidents, /if \(practice\) \{\s*deanNotification = \{ ok: true, simulated: true,[^}]*reason: 'practice_mode' \}/);
 
-// Attendance Diagnostics had a historical leak: the legacy writer already
-// stores Practice traces under operationalKvKey_, and the modular Practice
-// reader must list that same namespace rather than raw TA_TRACE keys.
-assert.match(worker, /const key = operationalKvKey_\(env, teacherTraceLookupKey_\(date, submissionId\), date\)/);
+// The trace writer scopes Practice writes via operationalKvKey_. The
+// Practice reader must list that same namespace.
+assert.match(teacherTraces, /const key = operationalKvKey_\(env, teacherTraceLookupKey_\(date, submissionId, getNYCDate\), date\)/);
 assert.match(index, /handleAttendanceDiagnosticsRequest/);
 assert.match(index, /path === '\/admin\/teacher_att_trace_lookup'/);
 assert.match(diagnostics, /const PRACTICE_KV_PREFIX = 'practice:v1:'/);

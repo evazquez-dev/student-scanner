@@ -96,7 +96,7 @@ test('Practice Attendance Diagnostics returns only Practice-prefixed traces', as
   assert.deepEqual(roster.listedPrefixes, ['practice:v1:2026-08-24:TA_TRACE:2026-08-24:']);
 });
 
-test('Live Attendance Diagnostics remains delegated to the legacy implementation', async () => {
+test('Live Attendance Diagnostics goes through the base Worker authorization dispatch', async () => {
   const { handleAttendanceDiagnosticsRequest } = await loadRoute();
   let traceCalls = 0;
   const baseWorker = {
@@ -105,7 +105,7 @@ test('Live Attendance Diagnostics remains delegated to the legacy implementation
       if (pathname === '/system/mode') return json({ ok: true, mode: 'live', practice: false });
       if (pathname === '/admin/teacher_att_trace_lookup') {
         traceCalls++;
-        return json({ ok: true, source: 'legacy-live', results: [{ submissionId: 'live-sub' }] });
+        return json({ ok: true, source: 'base-worker', results: [{ submissionId: 'live-sub' }] });
       }
       return json({ ok: false }, 404);
     }
@@ -116,7 +116,7 @@ test('Live Attendance Diagnostics remains delegated to the legacy implementation
   const data = await response.json();
 
   assert.equal(traceCalls, 1);
-  assert.equal(data.source, 'legacy-live');
+  assert.equal(data.source, 'base-worker');
   assert.equal(data.results[0].submissionId, 'live-sub');
 });
 
