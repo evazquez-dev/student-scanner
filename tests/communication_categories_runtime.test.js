@@ -1,8 +1,7 @@
 // EAGLENEST_COMMUNICATION_CATEGORIES_V1
 // Focused regression coverage for the extracted Parent Communication Categories
 // service (src/services/communication-categories.js) plus static guards for the
-// required-campaign 409/503 check and dispatch/auth/audit that intentionally
-// remain in the legacy src/worker.js monolith.
+// required-campaign 409/503 check, dispatch, authorization and audit.
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
@@ -11,7 +10,10 @@ const { pathToFileURL } = require('node:url');
 
 const root = path.resolve(__dirname, '..', '..');
 const serviceUrl = pathToFileURL(path.join(root, 'cf-redcake/red-cake-77d5/src/services/communication-categories.js')).href;
-const worker = fs.readFileSync(path.join(root, 'cf-redcake/red-cake-77d5/src/worker.js'), 'utf8');
+const worker = fs.readFileSync(path.join(root, 'cf-redcake/red-cake-77d5/src/routes/communication-categories.js'), 'utf8');
+const dispatch = fs.readFileSync(path.join(root, 'cf-redcake/red-cake-77d5/src/routes/compatibility.js'), 'utf8');
+const communications = fs.readFileSync(path.join(root, 'cf-redcake/red-cake-77d5/src/routes/communications-legacy.js'), 'utf8');
+const requiredCampaigns = fs.readFileSync(path.join(root, 'cf-redcake/red-cake-77d5/src/services/required-communications.js'), 'utf8');
 
 const KEY = 'communication_categories_v1';
 const DEFAULTS = ['Attendance', 'Behavior', 'Academic', 'Enrollment', 'Positive Contact', 'General', 'Other'];
@@ -40,12 +42,6 @@ class FakeKV {
   }
 }
 
-function sliceBetween(text, startToken, endToken) {
-  const start = text.indexOf(startToken);
-  const end = text.indexOf(endToken, start + startToken.length);
-  assert.ok(start >= 0 && end > start, `Expected region between ${startToken} and ${endToken}`);
-  return text.slice(start, end);
-}
 
 test('older stored entries and fallback defaults are preserved', async () => {
   const { COMMUNICATION_CATEGORIES_KEY, DEFAULT_COMMUNICATION_CATEGORIES, loadCommunicationCategories } = await service();
@@ -153,12 +149,15 @@ test('an unconfigured category is rejected in the legacy contact logging path', 
 });
 
 test('worker keeps dispatch, auth, audit, and the required-campaign 409/503 guard', () => {
-  assert.match(worker, /import \{ loadCommunicationCategories, validateCommunicationCategoriesSubmission, saveCommunicationCategories, resolveCommunicationCategory \} from '\.\/services\/communication-categories\.js';/);
-  assert.match(worker, /if \(path === "\/admin\/communication_categories"\) \{/);
+  for (const name of ['loadCommunicationCategories', 'validateCommunicationCategoriesSubmission', 'saveCommunicationCategories']) {
+    assert.match(worker, new RegExp(`import \\{[^}]*\\b${name}\\b[^}]*\\} from '\\.\\.\\/services\\/communication-categories\\.js';`));
+  }
+  assert.match(communications, /import \{[^}]*resolveCommunicationCategory[^}]*\} from '\.\.\/services\/communication-categories\.js';/);
+  assert.match(dispatch, /if \(path === "\/admin\/communication_categories"\) \{/);
   assert.match(worker, /const who = await requireAdminOrToken\(req, env\)/);
   assert.match(worker, /const who = await requireAdminOrRoles\(req, env, \[\]\)/);
   assert.match(worker, /writeAudit\(env, who\.email \|\| who\.via \|\| "unknown", "update_communication_categories"/);
-  assert.match(worker, /var REQUIRED_COMMUNICATIONS_KEY = "required_communication_campaigns_v1";/);
+  assert.match(requiredCampaigns, /const REQUIRED_COMMUNICATIONS_KEY = 'required_communication_campaigns_v1';/);
   assert.match(worker, /error: "category_in_use_by_required_campaign"/);
   assert.match(worker, /\}, 409\);/);
   assert.match(worker, /error: "required_campaign_check_failed"/);
@@ -172,7 +171,7 @@ test('worker keeps dispatch, auth, audit, and the required-campaign 409/503 guar
 });
 
 test('validation and the required-campaign guard run before any category save', () => {
-  const post = sliceBetween(worker, 'if (path === "/admin/communication_categories") {', 'if (path === "/admin/nav_external_links") {');
+  const post = worker.slice(worker.indexOf('const payload = await req.json()'));
   const validateAt = post.indexOf('validateCommunicationCategoriesSubmission');
   const guardAt = post.indexOf('category_in_use_by_required_campaign');
   const saveAt = post.indexOf('saveCommunicationCategories');
@@ -182,7 +181,7 @@ test('validation and the required-campaign guard run before any category save', 
 });
 
 test('Live and Practice Mode share the same validated canonical category', () => {
-  const create = sliceBetween(worker, 'if (path === "/admin/communications/create") {', 'if (path === "/admin/contacts/review") {');
+  const create = communications.slice(communications.indexOf('if (path === "/admin/communications/create")'));
   const resolveAt = create.indexOf('resolveCommunicationCategory(configuredCategories, body.category)');
   const rejectAt = create.indexOf('error: "invalid_category", allowed_categories: configuredCategories');
   const assignAt = create.indexOf('body.category = canonicalCategory');

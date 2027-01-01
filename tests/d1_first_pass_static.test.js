@@ -44,7 +44,7 @@ test('D1 migrations create communications, immutable audit, behavior shadow, and
 });
 
 test('behavior live storage is D1 while legacy GAS code remains rollback-only', () => {
-  const worker = read('cf-redcake/red-cake-77d5/src/worker.js');
+  const worker = read('cf-redcake/red-cake-77d5/src/routes/behavior-legacy.js');
   const route = read('cf-redcake/red-cake-77d5/src/routes/behavior-d1-live.js');
   const index = read('cf-redcake/red-cake-77d5/src/index.js');
   const d1Admin = read('cf-redcake/red-cake-77d5/src/routes/d1-admin.js');

@@ -5,7 +5,9 @@ const path = require('node:path');
 
 const ROOT = path.resolve(__dirname, '..', '..');
 const fidelityEvents = fs.readFileSync(path.join(ROOT, 'cf-redcake/red-cake-77d5/src/services/fidelity-events.js'), 'utf8');
-const worker = fs.readFileSync(path.join(ROOT, 'cf-redcake/red-cake-77d5/src/worker.js'), 'utf8');
+const worker = fs.readFileSync(path.join(ROOT, 'cf-redcake/red-cake-77d5/src/worker-runtime.js'), 'utf8');
+const session = fs.readFileSync(path.join(ROOT, 'cf-redcake/red-cake-77d5/src/services/compatibility-session.js'), 'utf8');
+const studentRoutes = fs.readFileSync(path.join(ROOT, 'cf-redcake/red-cake-77d5/src/routes/student-dashboard.js'), 'utf8');
 const scheduleTiming = fs.readFileSync(path.join(ROOT, 'cf-redcake/red-cake-77d5/src/services/schedule-timing.js'), 'utf8');
 const meetingPreview = fs.readFileSync(path.join(ROOT, 'cf-redcake/red-cake-77d5/src/services/attendance-meeting-preview.js'), 'utf8');
 const wrangler = fs.readFileSync(path.join(ROOT, 'cf-redcake/red-cake-77d5/wrangler.jsonc'), 'utf8');
@@ -29,8 +31,8 @@ test('unused social-worker allowlist config is removed without deleting live sta
 });
 
 test('student session helper stays because student routes still call it', () => {
-  assert.match(worker, /async function requireStudent_/);
-  const calls = worker.match(/await requireStudent_\(req, env\)/g) || [];
+  assert.match(session, /async function requireStudent_/);
+  const calls = studentRoutes.match(/await requireStudent_\(req, env\)/g) || [];
   assert.ok(calls.length >= 2, 'requireStudent_ should remain wired to student routes');
 });
 

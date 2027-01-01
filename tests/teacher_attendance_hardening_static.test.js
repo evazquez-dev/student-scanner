@@ -4,7 +4,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 
 const ROOT = path.resolve(__dirname, '..', '..');
-const worker = fs.readFileSync(path.join(ROOT, 'cf-redcake/red-cake-77d5/src/worker.js'), 'utf8');
+const worker = fs.readFileSync(path.join(ROOT, 'cf-redcake/red-cake-77d5/src/worker-runtime.js'), 'utf8');
 const scheduleTiming = fs.readFileSync(path.join(ROOT, 'cf-redcake/red-cake-77d5/src/services/schedule-timing.js'), 'utf8');
 const meetingPreview = fs.readFileSync(path.join(ROOT, 'cf-redcake/red-cake-77d5/src/services/attendance-meeting-preview.js'), 'utf8');
 const cron = fs.readFileSync(path.join(ROOT, 'cf-redcake/red-cake-77d5/src/services/attendance-snapshot-cron.js'), 'utf8');

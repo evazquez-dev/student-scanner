@@ -4,7 +4,10 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 
 const read = (relative) => fs.readFileSync(new URL(relative, import.meta.url), 'utf8');
-const worker = read('../../cf-redcake/red-cake-77d5/src/worker.js');
+const worker = read('../../cf-redcake/red-cake-77d5/src/worker-runtime.js');
+const maintenance = read('../../cf-redcake/red-cake-77d5/src/services/worker-maintenance.js');
+const incidentCompat = read('../../cf-redcake/red-cake-77d5/src/routes/incident-compatibility.js');
+const otherCompat = read('../../cf-redcake/red-cake-77d5/src/routes/behavior-legacy.js');
 const classSessionDO = read('../../cf-redcake/red-cake-77d5/src/durable-objects/class-session.js');
 const visitorDeskDO = read('../../cf-redcake/red-cake-77d5/src/durable-objects/visitor-desk.js');
 const index = read('../../cf-redcake/red-cake-77d5/src/index.js');
@@ -14,15 +17,14 @@ const service = read('../../cf-redcake/red-cake-77d5/src/services/incidents.js')
 
 // Removed only after Incident Creator POST was retired in Batch 3.
 test('SAFETY: orphaned legacy Incident Creator parsing and evidence helpers stay retired', () => {
-  assert.match(worker, /EAGLENEST_LEGACY_INCIDENT_HELPERS_CLEANUP_BATCH4/);
   for (const name of [
     'INCIDENT_ALLOWED_EXTENSIONS', 'incidentCleanText_', 'parseIncidentJsonArray_',
     'normalizeIncidentStudentList_', 'incidentFileAllowed_',
     'incidentBytesToBase64_', 'readIncidentCreateRequest_'
   ]) {
-    assert.equal(worker.includes(name), false, `${name} must not be duplicated in worker.js`);
+    assert.equal((worker + maintenance + incidentCompat + otherCompat).includes(name), false, `${name} must not be duplicated in worker.js`);
   }
-  assert.match(worker, /if \(path === "\/admin\/incident\/create"\) \{[\s\S]*?return adminJson\(req, \{ ok: false, error: "method_not_allowed" \}, 405\);/);
+  assert.match(incidentCompat, /if \(path === "\/admin\/incident\/create"\) \{[\s\S]*?return adminJson\(req, \{ ok: false, error: "method_not_allowed" \}, 405\);/);
 });
 
 test('SAFETY: canonical modular Incident Creator still owns parsing, Practice, D1, R2 and Dean referral', () => {
@@ -46,14 +48,14 @@ test('SAFETY: shared Worker runtime and legacy read-only incident config remain 
   assert.match(classSessionDO, /export class ClassSessionDO\b/);
   assert.match(visitorDeskDO, /return class VisitorDeskDO\b/);
   for (const symbol of [
-    'var INCIDENT_MAX_FILES = 5;', 'var INCIDENT_MAX_FILE_BYTES = 8 * 1024 * 1024;',
-    'var INCIDENT_MAX_TOTAL_BYTES = 20 * 1024 * 1024;',
-    'var INCIDENT_LOCATION_CATEGORIES = ', 'function sendPushCategoryToEmail_(',
+    'const INCIDENT_MAX_FILES = 5;', 'const INCIDENT_MAX_FILE_BYTES = 8 * 1024 * 1024;',
+    'const INCIDENT_MAX_TOTAL_BYTES = 20 * 1024 * 1024;',
+    'const INCIDENT_LOCATION_CATEGORIES = ',
     'const StudentLocationDO = createStudentLocationDO(',
-    'async scheduled(event, env, ctx)',
+    'async function scheduled(event, env, ctx)',
     'if (path === "/admin/incident/config")', 'if (path === "/admin/behavior/menu")',
   ]) {
-    assert.ok(worker.includes(symbol), `protected Worker contract missing: ${symbol}`);
+    assert.ok((worker + maintenance + incidentCompat + otherCompat + service).includes(symbol), `protected Worker contract missing: ${symbol}`);
   }
   assert.match(index, /return dispatchStaffPullRequest\(path, req, prepared\.env, ctx, staffPullRouteDeps\);/);
   assert.match(staffPullRoute, /\["\/admin\/staff_pull\/pull", \{ method: "POST", handle: handleStaffPull \}\]/);

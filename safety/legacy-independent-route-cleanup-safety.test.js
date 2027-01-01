@@ -6,7 +6,7 @@ const path = require('node:path');
 const ROOT = path.resolve(__dirname, '..', '..');
 const read = (rel) => fs.readFileSync(path.join(ROOT, rel), 'utf8');
 const index = read('cf-redcake/red-cake-77d5/src/index.js');
-const worker = read('cf-redcake/red-cake-77d5/src/worker.js');
+const worker = read('cf-redcake/red-cake-77d5/src/routes/compatibility.js');
 const attendanceAdmin = read('cf-redcake/red-cake-77d5/src/routes/attendance-admin.js');
 
 const REMOVED_INDEPENDENT_ROUTE_BLOCKS = [

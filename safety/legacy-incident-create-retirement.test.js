@@ -5,12 +5,12 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 
-const worker = readFileSync(new URL('../../cf-redcake/red-cake-77d5/src/worker.js', import.meta.url), 'utf8');
+const worker = readFileSync(new URL('../../cf-redcake/red-cake-77d5/src/routes/incident-compatibility.js', import.meta.url), 'utf8');
 const index = readFileSync(new URL('../../cf-redcake/red-cake-77d5/src/index.js', import.meta.url), 'utf8');
 const route = readFileSync(new URL('../../cf-redcake/red-cake-77d5/src/routes/incidents.js', import.meta.url), 'utf8');
 
-const legacyStart = '    if (path === "/admin/incident/create") {';
-const legacyEnd = '    if (path === "/admin/behavior/menu") {';
+const legacyStart = 'if (path === "/admin/incident/create") {';
+const behavior = readFileSync(new URL('../../cf-redcake/red-cake-77d5/src/routes/behavior-legacy.js', import.meta.url), 'utf8');
 
 test('SAFETY: modular Incident Creator owns POST before legacy fallback', () => {
   const intercept = index.indexOf("path.startsWith('/admin/incident/')");
@@ -24,11 +24,8 @@ test('SAFETY: modular Incident Creator owns POST before legacy fallback', () => 
 
 test('SAFETY: legacy incident POST is fail-closed and its GAS write body is retired', () => {
   assert.equal(worker.split(legacyStart).length - 1, 1, 'one legacy fail-closed route');
-  assert.equal(worker.split(legacyEnd).length - 1, 1, 'behavior route remains');
-  const start = worker.indexOf(legacyStart);
-  const end = worker.indexOf(legacyEnd, start);
-  assert.ok(end > start);
-  const legacyBlock = worker.slice(start, end);
+  assert.match(behavior, /if \(path === "\/admin\/behavior\/menu"\)/);
+  const legacyBlock = worker.slice(worker.indexOf(legacyStart));
   assert.match(legacyBlock, /return adminJson\(req, \{ ok: false, error: "method_not_allowed" \}, 405\);/);
   assert.doesNotMatch(legacyBlock, /readIncidentCreateRequest_|gasPostJsonUrl_|incident_create_failed/);
   assert.match(worker, /if \(path === "\/admin\/incident\/config"\) \{/);

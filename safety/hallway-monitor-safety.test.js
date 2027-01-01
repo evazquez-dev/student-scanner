@@ -8,7 +8,8 @@ const read = (rel) => fs.readFileSync(path.join(ROOT, rel), 'utf8');
 const index = read('cf-redcake/red-cake-77d5/src/index.js');
 const route = read('cf-redcake/red-cake-77d5/src/routes/hallway-monitor.js');
 const service = read('cf-redcake/red-cake-77d5/src/services/hallway-monitor.js');
-const legacy = read('cf-redcake/red-cake-77d5/src/worker.js');
+const legacy = read('cf-redcake/red-cake-77d5/src/routes/compatibility.js');
+const bathroom = read('cf-redcake/red-cake-77d5/src/routes/hallway-bathroom-clear.js');
 
 const interceptPos = index.indexOf('if (HALLWAY_MONITOR_PATHS.has(path)');
 const fallbackPos = index.indexOf('return baseWorker.fetch(req, env, ctx);');
@@ -35,7 +36,8 @@ test('SAFETY: Hallway Monitor extraction is read-only and leaves bathroom clear 
   assert.doesNotMatch(route, /bathroom\/clear/);
   assert.doesNotMatch(service, /student-loc\/update/);
   assert.match(legacy, /path === "\/admin\/bathroom\/clear"/);
-  assert.match(legacy, /clearBathroomFromHallwayMonitor_/);
+  assert.match(legacy, /return handleHallwayBathroomClearRequest\(/);
+  assert.match(bathroom, /clearBathroomFromHallwayMonitor_/);
 });
 
 test('SAFETY: legacy Hallway Monitor snapshot remains physically present for rollback', () => {

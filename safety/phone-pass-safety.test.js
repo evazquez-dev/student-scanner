@@ -7,7 +7,8 @@ const ROOT = path.resolve(__dirname, '..', '..');
 const index = fs.readFileSync(path.join(ROOT, 'cf-redcake/red-cake-77d5/src/index.js'), 'utf8');
 const route = fs.readFileSync(path.join(ROOT, 'cf-redcake/red-cake-77d5/src/routes/phone-pass.js'), 'utf8');
 const service = fs.readFileSync(path.join(ROOT, 'cf-redcake/red-cake-77d5/src/services/phone-pass.js'), 'utf8');
-const worker = fs.readFileSync(path.join(ROOT, 'cf-redcake/red-cake-77d5/src/worker.js'), 'utf8');
+const worker = fs.readFileSync(path.join(ROOT, 'cf-redcake/red-cake-77d5/src/routes/compatibility.js'), 'utf8');
+const push = fs.readFileSync(path.join(ROOT, 'cf-redcake/red-cake-77d5/src/services/push-notifications.js'), 'utf8');
 const classSessionDO = fs.readFileSync(path.join(ROOT, 'cf-redcake/red-cake-77d5/src/durable-objects/class-session.js'), 'utf8');
 const classSessionClient = fs.readFileSync(path.join(ROOT, 'cf-redcake/red-cake-77d5/src/services/class-session-client.js'), 'utf8');
 const studentLocationPhonePass = fs.readFileSync(path.join(ROOT, 'cf-redcake/red-cake-77d5/src/durable-objects/student-location-phone-pass.js'), 'utf8');
@@ -87,7 +88,7 @@ test('legacy Phone Pass operational implementation is removed after verified smo
   assert.match(accessService, /PHONE_PASS_GRANT_KEY/);
   assert.doesNotMatch(worker, /path === "\/admin\/phone_pass_group"/);
   assert.match(accessRoute, /\/admin\/phone_pass_group/);
-  assert.match(worker, /PUSH_CATEGORY_PHONE_RETURN_REQUESTS/);
+  assert.match(push, /PUSH_CATEGORY_PHONE_RETURN_REQUESTS/);
 });
 
 

@@ -6,7 +6,7 @@ const path = require('node:path');
 const ROOT = path.resolve(__dirname, '..', '..');
 const read = (rel) => fs.readFileSync(path.join(ROOT, rel), 'utf8');
 const fidelityEvents = read('cf-redcake/red-cake-77d5/src/services/fidelity-events.js');
-const worker = read('cf-redcake/red-cake-77d5/src/worker.js');
+const worker = read('cf-redcake/red-cake-77d5/src/worker-runtime.js');
 const attendanceAdmin = read('cf-redcake/red-cake-77d5/src/routes/attendance-admin.js');
 const scheduleTiming = read('cf-redcake/red-cake-77d5/src/services/schedule-timing.js');
 const delivery = read('cf-redcake/red-cake-77d5/src/services/powerschool-attendance-delivery.js');

@@ -3,7 +3,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 
 const root = path.resolve(__dirname, '..');
-const worker = fs.readFileSync(path.resolve(root, '../cf-redcake/red-cake-77d5/src/worker.js'), 'utf8');
+const worker = fs.readFileSync(path.resolve(root, '../cf-redcake/red-cake-77d5/src/routes/push-notifications-compatibility.js'), 'utf8');
 const phonePass = fs.readFileSync(path.resolve(root, '../cf-redcake/red-cake-77d5/src/services/phone-pass.js'), 'utf8');
 const html = fs.readFileSync(path.join(root, 'admin/notifications.html'), 'utf8');
 const js = fs.readFileSync(path.join(root, 'admin/notifications.js'), 'utf8');

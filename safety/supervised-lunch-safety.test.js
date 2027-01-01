@@ -11,7 +11,9 @@ const route = read('cf-redcake/red-cake-77d5/src/routes/supervised-lunch.js');
 const service = read('cf-redcake/red-cake-77d5/src/services/supervised-lunch.js');
 const runtime = read('cf-redcake/red-cake-77d5/src/services/supervised-lunch-runtime.js');
 const meeting = read('cf-redcake/red-cake-77d5/src/services/attendance-meeting-preview.js');
-const worker = read('cf-redcake/red-cake-77d5/src/worker.js');
+const worker = read('cf-redcake/red-cake-77d5/src/routes/compatibility.js');
+const officeRuntime = read('cf-redcake/red-cake-77d5/src/services/office-scan-runtime.js');
+const workerRuntime = read('cf-redcake/red-cake-77d5/src/worker-runtime.js');
 
 const ENDPOINTS = ['/admin/supervised_lunch/options', '/admin/supervised_lunch/save'];
 
@@ -43,10 +45,10 @@ test('SAFETY: Supervised Lunch operational KV contracts remain compatible with l
   assert.match(service, /supervised_lunch_last_set_v1:/);
   assert.match(runtime, /supervised_lunch_v1:/);
   assert.match(runtime, /operationalKvKey_\(env, supervisedLunchKeyForDate\(d\), d\)/);
-  assert.match(worker, /loadSupervisedLunchAssignments\(env, date\)/);
+  assert.match(officeRuntime, /loadSupervisedLunchAssignments\(env, date\)/);
   assert.match(runtime, /function findSupervisedLunchAssignmentForOsisPeriod_/);
   assert.match(runtime, /getSupervisedLunchCache: \(\) => cache/);
-  assert.match(worker, /createAttendanceMeetingPreview\(\{[\s\S]*?getSupervisedLunchCache,/);
+  assert.match(workerRuntime, /createAttendanceMeetingPreview\(\{[\s\S]*?getSupervisedLunchCache,/);
   assert.match(meeting, /getSupervisedLunchCache\(\)\.list/);
 });
 

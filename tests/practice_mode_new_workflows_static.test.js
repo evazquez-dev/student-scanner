@@ -3,8 +3,9 @@ const fs = require('node:fs');
 const path = require('node:path');
 
 const root = path.resolve(__dirname, '..', '..');
-const worker = fs.readFileSync(path.join(root, 'cf-redcake/red-cake-77d5/src/worker.js'), 'utf8');
+const worker = fs.readFileSync(path.join(root, 'cf-redcake/red-cake-77d5/src/routes/after-school-room-attendance.js'), 'utf8');
 const studentLocationRuntime = fs.readFileSync(path.join(root, 'cf-redcake/red-cake-77d5/src/services/student-location-runtime.js'), 'utf8');
+const workerRequest = fs.readFileSync(path.join(root, 'cf-redcake/red-cake-77d5/src/services/worker-request.js'), 'utf8');
 const practiceMode = fs.readFileSync(path.join(root, 'cf-redcake/red-cake-77d5/src/services/practice-mode.js'), 'utf8');
 const scanLog = fs.readFileSync(path.join(root, 'cf-redcake/red-cake-77d5/src/services/scan-log.js'), 'utf8');
 const classSessionDO = fs.readFileSync(path.join(root, 'cf-redcake/red-cake-77d5/src/durable-objects/class-session.js'), 'utf8');
@@ -60,7 +61,7 @@ assert.match(afterSchoolRoomAttendance, /await updateCurrentLocationKV\(env, par
 assert.match(afterSchoolRoomAttendance, /source: "teacher_attendance"/);
 
 // Staff Pull uses the same mode-scoped StudentLocation/ClassSession/log stack.
-assert.match(worker, /async function prepareWorkerRequest\(req, env, path\) \{[\s\S]*?const systemModeInfo = await getSystemMode_\(env\);\s*return \{ env: modeAwareEnv_\(env, systemModeInfo\), systemModeInfo \};/);
+assert.match(workerRequest, /async function prepareWorkerRequest\(req, env, path\) \{[\s\S]*?const systemModeInfo = await getSystemMode_\(env\);\s*return \{ env: modeAwareEnv_\(env, systemModeInfo\), systemModeInfo \};/);
 assert.match(index, /const prepared = await prepareWorkerRequest\(req, env, path\);\s*if \(prepared instanceof Response\) return prepared;\s*return dispatchStaffPullRequest\(path, req, prepared\.env, ctx, staffPullRouteDeps\);/);
 for (const route of ['pull', 'release']) {
   assert.ok(staffPullRoute.includes(`["/admin/staff_pull/${route}", { method: "POST",`));

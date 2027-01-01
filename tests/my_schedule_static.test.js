@@ -5,7 +5,7 @@ const path = require('node:path');
 
 const ROOT = path.resolve(__dirname, '..', '..');
 const read = (rel) => fs.readFileSync(path.join(ROOT, rel), 'utf8');
-const worker = read('cf-redcake/red-cake-77d5/src/worker.js');
+const dispatch = read('cf-redcake/red-cake-77d5/src/routes/compatibility.js');
 const liveSchedule = read('cf-redcake/red-cake-77d5/src/routes/my-schedule-live.js');
 const adminSessionService = read('cf-redcake/red-cake-77d5/src/services/admin-session.js');
 
@@ -15,8 +15,8 @@ test('My Schedule uses exact staff Teacher Assignments Match and daily teacher r
   assert.match(liveSchedule, /teacher_assignment_match/);
   assert.match(liveSchedule, /by_room_period_section/);
   assert.match(liveSchedule, /schedule_stale/);
-  assert.match(worker, /path === "\/admin\/my_schedule"/);
-  assert.match(worker, /await buildMyScheduleState_\(env, who, myScheduleLiveDeps\)/);
+  assert.match(dispatch, /path === "\/admin\/my_schedule"/);
+  assert.match(liveSchedule, /await buildMyScheduleState_\(env, who, myScheduleLiveDeps\)/);
 });
 
 test('My Schedule page highlights current period and links directly to Teacher Attendance room and period', () => {

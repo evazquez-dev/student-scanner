@@ -7,7 +7,7 @@ const ROOT = path.resolve(__dirname, '..', '..');
 const read = (rel) => fs.readFileSync(path.join(ROOT, rel), 'utf8');
 
 const index = read('cf-redcake/red-cake-77d5/src/index.js');
-const legacyWorker = read('cf-redcake/red-cake-77d5/src/worker.js');
+const workerRequest = read('cf-redcake/red-cake-77d5/src/services/worker-request.js');
 const route = read('cf-redcake/red-cake-77d5/src/routes/phone-kiosk.js');
 const service = read('cf-redcake/red-cake-77d5/src/services/phone-kiosk.js');
 const html = read('student-scanner/phone-kiosk/index.html');
@@ -25,7 +25,7 @@ test('SAFETY: public kiosk writes require a paired device credential', () => {
   assert.match(route, /x-phone-kiosk/);
   assert.match(route, /authenticatePhoneKiosk/);
   assert.match(route, /const auth = await requireKiosk\(req, env\)/);
-  assert.match(legacyWorker, /Access-Control-Allow-Headers[^\n]+x-phone-kiosk/);
+  assert.match(workerRequest, /Access-Control-Allow-Headers[^\n]+x-phone-kiosk/);
 });
 
 test('SAFETY: pairing is Admin or Super Admin only and mutation guarded', () => {

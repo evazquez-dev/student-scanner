@@ -5,7 +5,9 @@ const path = require('node:path');
 
 const ROOT = path.resolve(__dirname, '..');
 const read = (rel) => fs.readFileSync(path.join(ROOT, rel), 'utf8');
-const worker = read('../cf-redcake/red-cake-77d5/src/worker.js');
+const worker = read('../cf-redcake/red-cake-77d5/src/routes/communication-categories.js');
+const dispatch = read('../cf-redcake/red-cake-77d5/src/routes/compatibility.js');
+const communications = read('../cf-redcake/red-cake-77d5/src/routes/communications-legacy.js');
 const communicationCategories = read('../cf-redcake/red-cake-77d5/src/services/communication-categories.js');
 const adminHtml = read('admin/index.html');
 const adminJs = read('admin/admin.js');
@@ -20,16 +22,16 @@ test('communication categories are centrally stored with current defaults', () =
 });
 
 test('communication category endpoint is staff-readable and super-admin writable', () => {
-  assert.match(worker, /path === "\/admin\/communication_categories"/);
+  assert.match(dispatch, /path === "\/admin\/communication_categories"/);
   assert.match(worker, /const who = await requireAdminOrToken\(req, env\)/);
   assert.match(worker, /const who = await requireAdminOrRoles\(req, env, \[\]\)/);
   assert.match(worker, /update_communication_categories/);
 });
 
 test('new communication writes must use a currently configured category', () => {
-  assert.match(worker, /configuredCategories = await loadCommunicationCategories\(env\)/);
-  assert.match(worker, /error: "invalid_category", allowed_categories: configuredCategories/);
-  assert.match(worker, /body\.category = canonicalCategory/);
+  assert.match(communications, /configuredCategories = await loadCommunicationCategories\(env\)/);
+  assert.match(communications, /error: "invalid_category", allowed_categories: configuredCategories/);
+  assert.match(communications, /body\.category = canonicalCategory/);
 });
 
 test('System Administration can add, remove, reorder, and save categories', () => {

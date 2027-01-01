@@ -40,10 +40,11 @@ test('Teacher Attendance presence exception endpoint and labels are present', ()
 });
 
 test('Attendance-change mutations are restricted to admin or Office Staff', () => {
-  const worker = read('cf-redcake/red-cake-77d5/src/worker.js');
+  const worker = read('cf-redcake/red-cake-77d5/src/worker-runtime.js');
+  const access = read('cf-redcake/red-cake-77d5/src/services/compatibility-access.js');
   const attendanceAdmin = read('cf-redcake/red-cake-77d5/src/routes/attendance-admin.js');
-  assert.match(worker, /OFFICE_STAFF_ALLOWLIST_KEY/);
-  assert.match(worker, /isOfficeStaffEmail_/);
+  assert.match(access, /OFFICE_STAFF_ALLOWLIST_KEY/);
+  assert.match(access, /isOfficeStaffEmail_/);
   assert.match(worker, /const attendanceAdminRouteDeps = \{\s*adminJson, requireAdminOrToken, attendanceChangeAllowed_/);
   for (const endpoint of ['/admin/excused/apply', '/admin/student/reset_off_campus']) {
     const route = attendanceAdmin.split(`if (path === "${endpoint}") {`)[1]?.split('\n  }')[0] ?? '';

@@ -4,11 +4,7 @@ const { pathToFileURL } = require('node:url');
 const path = require('node:path');
 
 const workerSrc = path.resolve(__dirname, '..', '..', 'cf-redcake', 'red-cake-77d5', 'src');
-const workerUrl = pathToFileURL(path.join(workerSrc, 'worker.js')).href;
-
-async function loadWorkerFresh(){
-  return import(workerUrl + `?physical_kiosk_routing=${Date.now()}_${Math.random()}`);
-}
+const { loadWorkerFresh } = require('../../cf-redcake/red-cake-77d5/tests/load-worker-fresh.cjs');
 
 function envFixture(records = [], reads = []){
   const bell = {

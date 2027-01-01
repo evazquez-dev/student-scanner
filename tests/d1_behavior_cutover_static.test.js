@@ -58,7 +58,7 @@ test('Behavior History frontend endpoint contracts stay unchanged during storage
 });
 
 test('legacy GAS behavior implementation remains dormant for rollback while D1 is authoritative', () => {
-  const worker = read('cf-redcake/red-cake-77d5/src/worker.js');
+  const worker = read('cf-redcake/red-cake-77d5/src/routes/behavior-legacy.js');
   const admin = read('cf-redcake/red-cake-77d5/src/routes/d1-admin.js');
   assert.match(worker, /if \(path === "\/admin\/behavior\/log"\)/);
   assert.match(worker, /if \(path === "\/admin\/behavior\/list"\)/);

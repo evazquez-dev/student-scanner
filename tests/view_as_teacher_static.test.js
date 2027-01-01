@@ -4,8 +4,8 @@ const fs = require('node:fs');
 const path = require('node:path');
 
 const root = path.resolve(__dirname, '..');
-const workerPath = path.resolve(root, '..', 'cf-redcake', 'red-cake-77d5', 'src', 'worker.js');
-const worker = fs.readFileSync(workerPath, 'utf8');
+const workerRequestPath = path.resolve(root, '..', 'cf-redcake', 'red-cake-77d5', 'src', 'services', 'worker-request.js');
+const workerRequest = fs.readFileSync(workerRequestPath, 'utf8');
 const adminSessionService = fs.readFileSync(path.resolve(root, '..', 'cf-redcake', 'red-cake-77d5', 'src', 'services', 'admin-session.js'), 'utf8');
 const adminSessionRoute = fs.readFileSync(path.resolve(root, '..', 'cf-redcake', 'red-cake-77d5', 'src', 'routes', 'admin-session.js'), 'utf8');
 const nav = fs.readFileSync(path.join(root, 'admin', 'nav.js'), 'utf8');
@@ -22,9 +22,9 @@ test('View as Teacher keeps actor identity and evaluates selected staff as effec
 });
 
 test('View as Teacher is centrally read-only with only session controls exempted', () => {
-  assert.match(worker, /view_as_read_only/);
-  assert.match(worker, /adminMutation && !viewAsControlWrite/);
-  assert.match(worker, /View as Teacher is read-only\. Exit View as Teacher to make changes\./);
+  assert.match(workerRequest, /view_as_read_only/);
+  assert.match(workerRequest, /adminMutation && !viewAsControlWrite/);
+  assert.match(workerRequest, /View as Teacher is read-only\. Exit View as Teacher to make changes\./);
   assert.match(adminSessionRoute, /view_as_teacher_start/);
   assert.match(adminSessionRoute, /view_as_teacher_end/);
 });

@@ -14,17 +14,6 @@ const legacyDismissalSource = fs.readFileSync(path.join(path.dirname(workerPath)
 const visitorDeskSource = fs.readFileSync(path.join(path.dirname(workerPath), 'durable-objects/visitor-desk.js'), 'utf8');
 const wrangler = JSON.parse(fs.readFileSync(path.resolve(__dirname, '../../cf-redcake/red-cake-77d5/wrangler.jsonc'), 'utf8'));
 
-async function loadWorker() {
-  const src = workerSource
-    // The test loads an instrumented Worker from a data: URL, which has no
-    // filesystem base. Resolve every relative static import against worker.js.
-    .replace(/^(import[ \t]+[^;\r\n]*?\bfrom[ \t]*)(['"])(\.{1,2}\/[^'"\r\n]+)\2/gm,
-      (_match, prefix, _quote, specifier) =>
-        prefix + JSON.stringify(pathToFileURL(path.resolve(path.dirname(workerPath), specifier)).href))
-    .replace('export {\n', 'export {\n  allowedCorsOrigin_,\n  badAdminMutationOrigin_,\n  parseReturningPassScan_,\n  returningPhotoCurrent_,\n  visitorGasProfilePayload_,\n  visitorGasVisitPayload_,\n  visitorNycMonth_,\n  visitorPhotoKey_,\n  visitorRecordPolicy,\n');
-  return import(`data:text/javascript;base64,${Buffer.from(src).toString('base64')}`);
-}
-
 class FakeStorage {
   constructor() {
     this.map = new Map();
@@ -205,7 +194,7 @@ async function pairedKioskVisit(instance, visitor = {}) {
 }
 
 (async () => {
-  const mod = await loadWorker();
+  const mod = await import(pathToFileURL(path.join(path.dirname(workerPath), 'services/visitor-runtime.js')).href);
   const { default: entry, VisitorDeskDO } = await import(pathToFileURL(indexPath).href);
   const worker = await import(pathToFileURL(workerPath).href);
   assert.equal(VisitorDeskDO, worker.VisitorDeskDO);
@@ -297,7 +286,8 @@ async function pairedKioskVisit(instance, visitor = {}) {
   }
 
   {
-    const visitorHttpSource = workerSource + indexSource + visitorRouteSource + legacyDismissalSource;
+    const compatibilitySource = fs.readFileSync(path.join(path.dirname(workerPath), 'routes/compatibility.js'), 'utf8');
+    const visitorHttpSource = workerSource + indexSource + visitorRouteSource + legacyDismissalSource + compatibilitySource;
     assert.doesNotMatch(visitorHttpSource, /student_pickup/, 'Visitor Worker must not expose Visitor Student Pickup behavior');
     assert.doesNotMatch(visitorDeskSource, /student_pickup/, 'Visitor Desk state must not include Student Pickup behavior');
     assert.doesNotMatch(visitorHttpSource, /\/admin\/visitor\/link_student/, 'Visitor student-link route must be removed');
@@ -359,12 +349,21 @@ async function pairedKioskVisit(instance, visitor = {}) {
   }
 
   {
+    const { prepareWorkerRequest } = await import(pathToFileURL(workerPath).href);
     const env = { ORIGIN_OK: 'https://eaglenest.example.org, https://other.example.org/' };
-    const good = new Request('https://worker.example/admin/visitor/state', { headers: { origin: 'https://eaglenest.example.org' } });
-    const bad = new Request('https://worker.example/admin/visitor/state', { method: 'POST', headers: { origin: 'https://evil.example.org' } });
-    assert.equal(mod.allowedCorsOrigin_(good, env), 'https://eaglenest.example.org');
-    assert.equal(mod.allowedCorsOrigin_(bad, env), '');
-    assert.equal(mod.badAdminMutationOrigin_(bad, env, '/admin/visitor/state'), true);
+    const path = '/admin/visitor/state';
+    const goodOrigin = 'https://eaglenest.example.org';
+    const badOrigin = 'https://evil.example.org';
+    const request = (method, origin) => new Request('https://worker.example' + path, { method, headers: { origin } });
+    const good = await prepareWorkerRequest(request('OPTIONS', goodOrigin), env, path);
+    assert.equal(good.status, 204);
+    assert.equal(good.headers.get('access-control-allow-origin'), goodOrigin);
+    const bad = await prepareWorkerRequest(request('OPTIONS', badOrigin), env, path);
+    assert.equal(bad.status, 403);
+    assert.equal(bad.headers.get('access-control-allow-origin'), null);
+    const mutation = await prepareWorkerRequest(request('POST', badOrigin), env, path);
+    assert.equal(mutation.status, 403);
+    assert.deepEqual(await mutation.json(), { ok: false, error: 'origin_forbidden' });
   }
 
   {

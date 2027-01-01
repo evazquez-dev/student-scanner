@@ -8,7 +8,6 @@ const ROOT = path.resolve(__dirname, '..', '..');
 const read = (rel) => fs.readFileSync(path.join(ROOT, rel), 'utf8');
 const exists = (rel) => fs.existsSync(path.join(ROOT, rel));
 
-const WORKER_REL = 'cf-redcake/red-cake-77d5/src/worker.js';
 const INDEX_REL = 'cf-redcake/red-cake-77d5/src/index.js';
 const SESSION_SERVICE_REL = 'cf-redcake/red-cake-77d5/src/services/admin-session.js';
 const BRIDGE_REL = 'cf-redcake/red-cake-77d5/src/utils/admin-bridge.js';
@@ -83,7 +82,7 @@ test('SAFETY: canonical Worker entry, modular interception, and legacy fallback 
   const index = read(INDEX_REL);
 
   assert.match(wrangler, /"main"\s*:\s*"src\/index\.js"/);
-  assert.match(index, /import baseWorker,[\s\S]*from '\.\/worker\.js'/);
+  assert.match(index, /import baseWorker from '\.\/worker-compatibility\.js'/);
 
   const fallback = 'return baseWorker.fetch(req, env, ctx);';
   const fallbackPos = index.lastIndexOf(fallback);
@@ -103,8 +102,7 @@ test('SAFETY: canonical Worker entry, modular interception, and legacy fallback 
     assert.ok(pos < fallbackPos, `modular route guard must run before legacy fallback: ${guard}`);
   }
 
-  assert.match(index, /if \(typeof baseWorker\.scheduled === 'function'\)/);
-  assert.match(index, /return baseWorker\.scheduled\(event, env, ctx\)/);
+  assert.match(index, /return scheduleWorkerMaintenance\(event, env, ctx\)/);
 
   for (const dirRel of [
     'cf-redcake/red-cake-77d5/src/routes',
@@ -321,41 +319,25 @@ test('SAFETY: Practice mode fails closed and Attendance Diagnostics cannot read 
 });
 
 test('SAFETY: force-live helper stays restricted to approved Visitor/control-plane/live-only delivery contexts', () => {
-  const worker = read(WORKER_REL);
   const index = read(INDEX_REL);
   const studentLocationRuntime = read('cf-redcake/red-cake-77d5/src/services/student-location-runtime.js');
   const practiceMode = read('cf-redcake/red-cake-77d5/src/services/practice-mode.js');
+  const externalLinks = read('cf-redcake/red-cake-77d5/src/routes/external-links.js');
+  const push = read('cf-redcake/red-cake-77d5/src/routes/push-notifications-compatibility.js');
   const calls = /\bliveModeEnv_\s*\(/g;
-  const workerOccurrences = [...worker.matchAll(calls)];
   assert.equal([...practiceMode.matchAll(calls)].length, 1);
   assert.match(practiceMode, /function\s+liveModeEnv_\(env\)/);
-  assert.equal(workerOccurrences.length, 2, 'expected the approved Worker force-live call sites');
+  assert.equal([...externalLinks.matchAll(calls)].length, 1);
+  assert.match(externalLinks, /writeAudit\(liveModeEnv_\(env\),[^\n]*"update_external_nav_links"/);
+  assert.equal([...push.matchAll(calls)].length, 1);
+  assert.match(push, /path === "\/admin\/push\/config"[\s\S]*?const liveEnv = liveModeEnv_\(env\)/);
 
-  const approvedPushRoutes = [
-    '/admin/push/config',
-    '/admin/push/preferences',
-    '/admin/push/subscribe',
-    '/admin/push/unsubscribe',
-    '/admin/push/test'
-  ];
-
-  for (const { index: pos } of workerOccurrences) {
-    const nearestPathStart = worker.lastIndexOf('if (path', pos);
-    const nearestPathBlock = nearestPathStart >= 0 ? worker.slice(nearestPathStart, pos) : '';
-    const around = worker.slice(Math.max(0, pos - 1200), Math.min(worker.length, pos + 1200));
-    const lineStart = worker.lastIndexOf('\n', pos) + 1;
-    const lineEndRaw = worker.indexOf('\n', pos);
-    const lineEnd = lineEndRaw >= 0 ? lineEndRaw : worker.length;
-    const line = worker.slice(lineStart, lineEnd).trim();
-
-    const approved =
-      (line.includes('writeAudit(liveModeEnv_(env)') && around.includes('update_external_nav_links'))
-      || (line.includes('const liveEnv = liveModeEnv_(env)') && approvedPushRoutes.some((route) => nearestPathBlock.includes(`path === "${route}"`)))
-      || (line.includes('sendPushCategoryToEmail_(liveModeEnv_(env)') && around.includes('practice_mode'));
-
-    assert.equal(approved, true, `unapproved force-live usage: ${line}`);
+  const sourceRoot = 'cf-redcake/red-cake-77d5/src';
+  const approved = new Set(['index.js', 'services/practice-mode.js', 'routes/external-links.js', 'routes/push-notifications-compatibility.js']);
+  for (const file of fs.readdirSync(path.join(ROOT, sourceRoot), { recursive: true })) {
+    if (!file.endsWith('.js') || approved.has(file)) continue;
+    assert.doesNotMatch(read(path.join(sourceRoot, file)), /\bliveModeEnv_\s*\(/, file);
   }
-
   assert.equal([...index.matchAll(calls)].length, 2);
   assert.match(index, /const isVisitorKiosk = VISITOR_KIOSK_PATHS\.has\(path\);\s*if \(\(isVisitorKiosk \|\| VISITOR_PRINT_AGENT_PATHS\.has\(path\)\) && req\.method !== 'OPTIONS'\) \{[^}]*return handleVisitorDevice\(req, liveModeEnv_\(prepared\.env\), ctx, path\);\s*\}/);
   assert.match(index, /if \(path\.startsWith\('\/admin\/visitor\/'\) && req\.method !== 'OPTIONS'\) \{[^}]*return handleVisitorAdminRoute_\(req, liveModeEnv_\(prepared\.env\), ctx, path\);\s*\}/);

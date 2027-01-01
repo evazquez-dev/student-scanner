@@ -33,11 +33,11 @@ assert.match(route, /loadBaseAccess\(/, 'Preference route should use the existin
 assert.match(route, /typeof body\.enabled !== 'boolean'/, 'Enabled preference should still require a boolean when supplied');
 assert.match(route, /invalid_lead_minutes/, 'Preference mutation should reject unsupported personal lead times');
 
-assert.match(entry, /import baseWorker,[\s\S]*from '\.\/worker\.js'/, 'Canonical Worker entry must remain intact');
+assert.match(entry, /import baseWorker from '\.\/worker-compatibility\.js'/, 'Canonical Worker entry must remain intact');
 assert.match(entry, /CLASS_REMINDER_PATHS\.has\(path\)/, 'Canonical Worker entry should intercept the class reminder preference route');
 assert.match(entry, /runClassReminderCron/, 'Canonical Worker entry should run the class reminder scheduled job');
 assert.match(entry, /return baseWorker\.fetch\(req, env, ctx\);/, 'Canonical legacy fallback must remain intact');
-assert.match(entry, /return baseWorker\.scheduled\(event, env, ctx\)/, 'Existing scheduled handler delegation must remain intact');
+assert.match(entry, /return scheduleWorkerMaintenance\(event, env, ctx\)/, 'Existing scheduled handler delegation must remain intact');
 
 assert.match(wrangler, /"main"\s*:\s*"src\/index\.js"/, 'Wrangler must keep the canonical Worker entry');
 assert.match(wrangler, /"\* \* \* \* \*"/, 'Wrangler should schedule minute-level reminder checks');

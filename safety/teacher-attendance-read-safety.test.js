@@ -8,7 +8,8 @@ const read = (rel) => fs.readFileSync(path.join(ROOT, rel), 'utf8');
 const index = read('cf-redcake/red-cake-77d5/src/index.js');
 const route = read('cf-redcake/red-cake-77d5/src/routes/teacher-attendance-read.js');
 const service = read('cf-redcake/red-cake-77d5/src/services/teacher-attendance-read.js');
-const worker = read('cf-redcake/red-cake-77d5/src/worker.js');
+const worker = read('cf-redcake/red-cake-77d5/src/routes/compatibility.js');
+const boundary = read('cf-redcake/red-cake-77d5/src/worker-compatibility.js');
 const attendanceAdmin = read('cf-redcake/red-cake-77d5/src/routes/attendance-admin.js');
 
 test('SAFETY: Teacher Attendance read paths are intercepted before legacy fallback', () => {
@@ -42,5 +43,6 @@ test('SAFETY: legacy read blocks and the prepared ClassSession fallback remain a
   assert.match(worker, /path === "\/admin\/teacher_att\/options"/);
   assert.match(worker, /path === "\/admin\/meeting\/preview"/);
   assert.match(attendanceAdmin, /path === "\/admin\/class_session\/state"/);
-  assert.match(worker, /const prepared = await prepareWorkerRequest\(req, env, path\);\s+if \(prepared instanceof Response\) return prepared;[\s\S]*?env = prepared\.env;\s+const attendanceAdminResponse = await dispatchAttendanceAdminRequest\(req, env, ctx, url, attendanceAdminRouteDeps\);/);
+  assert.match(boundary, /const prepared = await prepareWorkerRequest\(req, env, path\);\s+if \(prepared instanceof Response\) return prepared;\s+return dispatchCompatibilityRequest\(req, prepared\.env, ctx, url, prepared\.systemModeInfo\);/);
+  assert.match(worker, /const attendanceAdminResponse = await dispatchAttendanceAdminRequest\(req, env, ctx, url, attendanceAdminRouteDeps\);/);
 });

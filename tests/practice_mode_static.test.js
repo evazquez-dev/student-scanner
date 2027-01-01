@@ -7,13 +7,16 @@ const ROOT = path.resolve(__dirname, '..', '..');
 const read = (rel) => fs.readFileSync(path.join(ROOT, rel), 'utf8');
 const exists = (rel) => fs.existsSync(path.join(ROOT, rel));
 
-const worker = read('cf-redcake/red-cake-77d5/src/worker.js');
+const worker = read('cf-redcake/red-cake-77d5/src/routes/system-info.js');
+const visitorRuntime = read('cf-redcake/red-cake-77d5/src/services/visitor-runtime.js');
+const communications = read('cf-redcake/red-cake-77d5/src/routes/communications-legacy.js');
 const scannerRequest = read('cf-redcake/red-cake-77d5/src/routes/scanner-request.js');
 const practiceMode = read('cf-redcake/red-cake-77d5/src/services/practice-mode.js');
 const index = read('cf-redcake/red-cake-77d5/src/index.js');
 const delivery = read('cf-redcake/red-cake-77d5/src/services/powerschool-attendance-delivery.js');
 const scanLog = read('cf-redcake/red-cake-77d5/src/services/scan-log.js');
 const logBuffer = read('cf-redcake/red-cake-77d5/src/durable-objects/log-buffer.js');
+const fidelityEvents = read('cf-redcake/red-cake-77d5/src/services/fidelity-events.js');
 const fidelityBuffer = read('cf-redcake/red-cake-77d5/src/durable-objects/fidelity-event-buffer.js');
 const behavior = read('cf-redcake/red-cake-77d5/src/routes/behavior-legacy.js');
 const behaviorCache = read('cf-redcake/red-cake-77d5/src/durable-objects/behavior-log-cache.js');
@@ -36,7 +39,7 @@ test('Practice queue records are immutable and queue flushers refuse external pe
   assert.match(scanLog, /practice_day:\s*isPracticeMode_\(env\)\s*\?\s*practiceDate_\(env\)/);
   assert.match(logBuffer, /rows\.some\(\(row\)\s*=>\s*row\?\.practice\s*===\s*true\)/);
   assert.match(fidelityBuffer, /events\.some\(\(ev\)\s*=>\s*ev\?\.practice\s*===\s*true\)/);
-  assert.match(worker, /if \(isPracticeMode_\(env\)\)[\s\S]{0,500}skipped_external:\s*true/);
+  assert.match(fidelityEvents, /async function deliverFidelityEvents\(env, events\) \{[\s\S]*?if \(isPracticeMode_\(env\) \|\|[^\n]+ev\?\.practice === true\)\) \{\s*return practiceSuccess_\([^\n]+skipped_external:\s*true[^\n]+\n\s*\}\s*return fidelityD1IngestEvents_\(env, events\);/);
 });
 
 test('Attendance push, RFID debug, and incident evidence have Worker-side practice guards', () => {
@@ -52,7 +55,7 @@ test('Attendance push, RFID debug, and incident evidence have Worker-side practi
 test('Visitor routes deliberately run with LIVE policy', () => {
   assert.match(index, /const handleVisitorDevice = isVisitorKiosk \? handleVisitorKioskRoute_ : handleVisitorPrintAgentRoute_;\s*return handleVisitorDevice\(req, liveModeEnv_\(prepared\.env\), ctx, path\)/);
   assert.match(index, /if \(path\.startsWith\('\/admin\/visitor\/'\) && req\.method !== 'OPTIONS'\) \{[^}]*return handleVisitorAdminRoute_\(req, liveModeEnv_\(prepared\.env\), ctx, path\);\s*\}/);
-  assert.match(worker, /VISITOR_DESK_DO\.idFromName\(VISITOR_DESK_DO_NAME\)/);
+  assert.match(visitorRuntime, /VISITOR_DESK_DO\.idFromName\(VISITOR_DESK_DO_NAME\)/);
 });
 
 test('Frontend exposes practice status and super-admin mode control', () => {
@@ -121,9 +124,9 @@ test('Standalone GAS operational write entrypoints check practice mode', () => {
 test('Practice operational history reads are isolated from live GAS history', () => {
   assert.match(studentScansService, /allPracticeRows[\s\S]{0,1400}history_scope: 'practice_today_only'/);
   assert.match(studentScansService, /action: 'scans_query'/);
-  assert.match(worker, /path === "\/admin\/behavior\/list"[\s\S]{0,500}return await handleLegacyBehaviorList\(/);
+  assert.match(behavior, /path === "\/admin\/behavior\/list"[\s\S]{0,500}return await handleLegacyBehaviorList\(/);
   assert.match(behavior, /function handleLegacyBehaviorList\([\s\S]{0,500}isPracticeMode_\(env\)[\s\S]{0,250}buildPracticeBehaviorList_/);
-  assert.match(worker, /path === "\/admin\/communications\/student"[\s\S]{0,1000}history_scope: "practice_today_only"/);
+  assert.match(communications, /path === "\/admin\/communications\/student"[\s\S]{0,1000}history_scope: "practice_today_only"/);
 });
 
 test('Practice scans and behaviors remain queryable for the current practice day', () => {

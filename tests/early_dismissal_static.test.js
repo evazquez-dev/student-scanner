@@ -9,7 +9,7 @@ const read = (rel) => fs.readFileSync(path.join(ROOT, rel), 'utf8');
 const index = read('cf-redcake/red-cake-77d5/src/index.js');
 const route = read('cf-redcake/red-cake-77d5/src/routes/early-dismissal.js');
 const service = read('cf-redcake/red-cake-77d5/src/services/early-dismissal.js');
-const worker = read('cf-redcake/red-cake-77d5/src/worker.js');
+const worker = read('cf-redcake/red-cake-77d5/src/routes/legacy-early-dismissal.js');
 
 test('Early Dismissal routes are owned by the modular handler before legacy fallback', () => {
   assert.match(index, /from '\.\/routes\/early-dismissal\.js'/);
