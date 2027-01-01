@@ -7,6 +7,7 @@ const ROOT = path.resolve(__dirname, '..', '..');
 const read = (rel) => fs.readFileSync(path.join(ROOT, rel), 'utf8');
 const index = read('cf-redcake/red-cake-77d5/src/index.js');
 const worker = read('cf-redcake/red-cake-77d5/src/worker.js');
+const attendanceAdmin = read('cf-redcake/red-cake-77d5/src/routes/attendance-admin.js');
 
 const REMOVED_INDEPENDENT_ROUTE_BLOCKS = [
   '/admin/session/login_google',
@@ -74,11 +75,12 @@ test('SAFETY: independent modular dispatch remains before legacy fallback', () =
   assert.match(index, /return baseWorker\.fetch\(req, env, ctx\)/);
 });
 
-test('SAFETY: this cleanup does not remove Teacher Attendance rollback or baseWorker-dependent surfaces', () => {
-  for (const endpoint of ['/admin/teacher_att/options', '/admin/meeting/preview', '/admin/class_session/state']) {
+test('SAFETY: Teacher Attendance fallback and baseWorker-dependent surfaces remain available', () => {
+  for (const endpoint of ['/admin/teacher_att/options', '/admin/meeting/preview']) {
     assert.match(worker, new RegExp(`if\\s*\\(path\\s*===\\s*"${escapeRegex(endpoint)}"`));
   }
-  assert.match(worker, /path === "\/admin\/teacher_att\/submit"/);
-  assert.match(worker, /path === "\/admin\/class_session\/toggle"/);
+  assert.match(attendanceAdmin, /path === "\/admin\/class_session\/state"/);
+  assert.match(attendanceAdmin, /path === "\/admin\/teacher_att\/submit"/);
+  assert.match(attendanceAdmin, /path === "\/admin\/class_session\/toggle"/);
   assert.match(worker, /path === "\/admin\/early_dismissals"/);
 });

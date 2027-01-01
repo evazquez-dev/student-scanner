@@ -9,6 +9,7 @@ const index = read('cf-redcake/red-cake-77d5/src/index.js');
 const route = read('cf-redcake/red-cake-77d5/src/routes/teacher-attendance-read.js');
 const service = read('cf-redcake/red-cake-77d5/src/services/teacher-attendance-read.js');
 const worker = read('cf-redcake/red-cake-77d5/src/worker.js');
+const attendanceAdmin = read('cf-redcake/red-cake-77d5/src/routes/attendance-admin.js');
 
 test('SAFETY: Teacher Attendance read paths are intercepted before legacy fallback', () => {
   assert.match(index, /TEACHER_ATTENDANCE_READ_PATHS\.has\(path\)/);
@@ -25,7 +26,7 @@ test('SAFETY: read extraction is GET-only and does not capture Teacher Attendanc
   assert.match(route, /req\.method !== 'GET'\) return null/);
   for (const endpoint of ['/admin/teacher_att/submit', '/admin/class_session/toggle', '/admin/attendance/finalize_mid']) {
     assert.doesNotMatch(route, new RegExp(endpoint.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')));
-    assert.match(worker, new RegExp(endpoint.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')));
+    assert.ok(attendanceAdmin.includes(`path === "${endpoint}"`), `missing dispatch for ${endpoint}`);
   }
   assert.doesNotMatch(service, /WORKER_PUSH_URL|pushFinalToGAS|override_batch|teacher_att\/submit/);
 });
@@ -37,8 +38,9 @@ test('SAFETY: Teacher Attendance read module is independent of the legacy monoli
   assert.match(service, /loadSupervisedLunchAssignments/);
 });
 
-test('SAFETY: legacy read blocks remain dormant for rollback during first smoke phase', () => {
+test('SAFETY: legacy read blocks and the prepared ClassSession fallback remain available', () => {
   assert.match(worker, /path === "\/admin\/teacher_att\/options"/);
   assert.match(worker, /path === "\/admin\/meeting\/preview"/);
-  assert.match(worker, /path === "\/admin\/class_session\/state"/);
+  assert.match(attendanceAdmin, /path === "\/admin\/class_session\/state"/);
+  assert.match(worker, /const prepared = await prepareWorkerRequest\(req, env, path\);\s+if \(prepared instanceof Response\) return prepared;[\s\S]*?env = prepared\.env;\s+const attendanceAdminResponse = await dispatchAttendanceAdminRequest\(req, env, ctx, url, attendanceAdminRouteDeps\);/);
 });

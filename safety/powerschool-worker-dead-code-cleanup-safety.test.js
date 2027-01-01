@@ -7,6 +7,7 @@ const ROOT = path.resolve(__dirname, '..', '..');
 const read = (rel) => fs.readFileSync(path.join(ROOT, rel), 'utf8');
 
 const worker = read('cf-redcake/red-cake-77d5/src/worker.js');
+const attendanceAdmin = read('cf-redcake/red-cake-77d5/src/routes/attendance-admin.js');
 const meetingPreview = read('cf-redcake/red-cake-77d5/src/services/attendance-meeting-preview.js');
 const cron = read('cf-redcake/red-cake-77d5/src/services/attendance-snapshot-cron.js');
 const delivery = read('cf-redcake/red-cake-77d5/src/services/powerschool-attendance-delivery.js');
@@ -44,7 +45,7 @@ test('working Meeting Attendance GAS bridge and attendance computation stay inta
   assert.doesNotMatch(worker, /function (?:buildGasRowsFromPreview|chunkRowsForGasPush_|pushFinalToGAS)\b/);
   assert.match(wrangler, /"WORKER_PUSH_URL"\s*:/);
   assert.match(worker, /path === "\/admin\/meeting\/preview"/);
-  assert.match(worker, /path === "\/admin\/attendance\/final_export"/);
+  assert.match(attendanceAdmin, /path === "\/admin\/attendance\/final_export"/);
   assert.match(cron, /async function runAttendanceSnapshotCron\b/);
   assert.match(worker, /ctx\.waitUntil\(runAttendanceSnapshotCron\(env\)\)/);
   assert.match(meetingPreview, /function computeMeetingPreview\b/);

@@ -39,11 +39,14 @@ test('Teacher Attendance presence exception endpoint and labels are present', ()
   assert.match(ui, /NOT SEEN TODAY/);
 });
 
-test('Legacy attendance-change mutations are restricted to admin or Office Staff', () => {
+test('Attendance-change mutations are restricted to admin or Office Staff', () => {
   const worker = read('cf-redcake/red-cake-77d5/src/worker.js');
+  const attendanceAdmin = read('cf-redcake/red-cake-77d5/src/routes/attendance-admin.js');
   assert.match(worker, /OFFICE_STAFF_ALLOWLIST_KEY/);
   assert.match(worker, /isOfficeStaffEmail_/);
-  assert.match(worker, /attendanceChangeAllowed_/);
-  assert.match(worker, /\/admin\/excused\/apply/);
-  assert.match(worker, /\/admin\/student\/reset_off_campus/);
+  assert.match(worker, /const attendanceAdminRouteDeps = \{\s*adminJson, requireAdminOrToken, attendanceChangeAllowed_/);
+  for (const endpoint of ['/admin/excused/apply', '/admin/student/reset_off_campus']) {
+    const route = attendanceAdmin.split(`if (path === "${endpoint}") {`)[1]?.split('\n  }')[0] ?? '';
+    assert.match(route, /await requireAdminOrToken\(req, env\)[\s\S]*?if \(!await attendanceChangeAllowed_\(env, who\)\)[^\n]*403\);\s+return await handle/);
+  }
 });

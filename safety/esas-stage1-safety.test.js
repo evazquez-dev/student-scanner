@@ -10,6 +10,7 @@ const route = read('cf-redcake/red-cake-77d5/src/routes/esas.js');
 const service = read('cf-redcake/red-cake-77d5/src/services/esas.js');
 const durable = read('cf-redcake/red-cake-77d5/src/durable-objects/esas.js');
 const worker = read('cf-redcake/red-cake-77d5/src/worker.js');
+const attendanceAdmin = read('cf-redcake/red-cake-77d5/src/routes/attendance-admin.js');
 const delivery = read('cf-redcake/red-cake-77d5/src/services/powerschool-attendance-delivery.js');
 const wrangler = read('cf-redcake/red-cake-77d5/wrangler.jsonc');
 const access = read('cf-redcake/red-cake-77d5/src/services/admin-session.js');
@@ -75,7 +76,7 @@ test('SAFETY: Super Admin retains explicit ESAS controls while Stage 4 takeover 
 });
 
 test('SAFETY: Teacher Attendance write/finalization boundary remains untouched during ESAS Stage 1', () => {
-  assert.match(worker, /path === "\/admin\/teacher_att\/submit"/);
-  assert.match(worker, /path === "\/admin\/class_session\/toggle"/);
+  assert.match(attendanceAdmin, /path === "\/admin\/teacher_att\/submit"/);
+  assert.match(attendanceAdmin, /path === "\/admin\/class_session\/toggle"/);
   assert.match(delivery, /async function pushFinalToGAS/);
 });
